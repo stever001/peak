@@ -2,8 +2,8 @@
 
 Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `ea1a629`.
 
-**Status: implemented in the repository; not deployed.** Production stays on Phase 226 (`55e0dd2`,
-head `026`). No migration.
+**Status: CLOSED in production (2026-12-07)**, with one deferred acceptance item (see *Production
+cutover and closure*). Implementation and deployed SHA `19f313e`. No migration; head stays `026`.
 
 ## Purpose
 
@@ -139,7 +139,7 @@ Phase 225's renderer check accepts `report_discovery_text`. Phase 226's harness 
 an eligible review changes the report and packages, and that Phase 226 itself changed none of its
 pinned modules.
 
-## Production sequencing (proposed, not performed)
+## Production sequencing (performed 2026-12-07; record below)
 
 1. The commit is `[skip render]`. Vercel may build the web first; against the Phase 226 API the new
    optional fields are absent and the views read as before. Only the Lead review panel's wording runs
@@ -151,3 +151,84 @@ pinned modules.
 
 No synthetic observation or review is created for acceptance. The first live observation
 recommendation is deferred until a Lead approves a real observation at medium or high reliability.
+
+## Production cutover and closure (2026-12-07)
+
+**Status: complete (2026-12-07). Phase 227 is CLOSED**, with one deferred acceptance item (below).
+A manual API deploy only. No migration, grant, verifier-pin, environment, Render setting, R2,
+artifact, report, package or data change. No observation, Lead review or recommendation was created.
+
+**Preflight (read-only, 2026-12-07T05:10Z).** The repository was clean at `19f313e`, with HEAD equal
+to `origin/main`. As the read-only account:
+- head `026_observation_lead_reviews`, 39 base tables;
+- the seven Phase 217–222 tables and `observation_lead_reviews` all 0 rows, so no live draft could
+  gain a recommendation on deploy;
+- the 30-table baseline at 133 rows; no table created after `observation_lead_reviews`
+  (2026-11-06 21:50:59);
+- a fresh per-table `COUNT(*)` + `CHECKSUM TABLE` snapshot of the 30 tables, digest
+  `ad7b716bd2b7aff03130be6252d873709c39b8aee0e4bb063bc8b2138a7e1d3e` (SHA-256 of the sorted JSON
+  `{table: {count, checksum}}`), together with every table's `CREATE_TIME`;
+- verifier at 026 `verified_safe_no_remediation_required`: 441/441 governed columns, 11/11
+  idempotency boundaries, 0 at risk, no warnings.
+
+The Phase 50 gate passed as the runtime account. Runtime grants: schema-wide SELECT and INSERT, and
+UPDATE only on `clients`, `discovery_answers`, `discovery_observations`, `discovery_questions`,
+`discovery_sessions`, `engagement_phases`, `engagements`, `phase_tasks` and `roadmap_items`; no
+DELETE, ALL PRIVILEGES or GRANT OPTION, and no grant naming `observation_lead_reviews`. `/healthz`
+returned 200. GitHub reports the Git-connected Vercel production deployment of `19f313e`
+(`7721307853`) as `success`.
+
+**Checksum limitation.** Earlier closures recorded only the baseline totals (30 tables, 133 rows),
+not per-table checksum values, so checksum equality with the Phase 226 or earlier closures could not
+be independently established. Row totals and `CREATE_TIME` values are consistent with the Phase 226
+closure. The fresh Phase 227 preflight snapshot is the checksum reference for this deployment.
+
+**Release (as read from Render by the operator).**
+- Render API `peak-consultant-api`, deploy `dep-dcb49onlk1mc73c9dmbg` of
+  `19f313e89c1e99a12648adac3b6478c599139ccb`, trigger API/manual.
+- Started 2026-12-07T05:32:18.940025Z, finished 05:33:10.072904Z, status **live**, instance
+  `srv-dan03c3tqb8s73a39tgg-25l6s`.
+- It replaced `dep-dbn5717f3r2c73edh4eg` (`55e0dd2d55dd8272a3263c538c72314e2f8c4c53`).
+- Auto-Deploy stayed Off; build cache preserved; no configuration or environment change.
+- Startup was normal (server process started, "Application startup complete", Uvicorn running on
+  port 10000), with repeated health checks 200. Logs through 2026-12-07T05:34:48Z showed 0 errors,
+  0 critical events and 0 warnings.
+
+Phase 227 adds no route, so the exact deployed SHA, not a route change, establishes the deployed
+implementation.
+
+**Production checks (read-only, logged out, 2026-12-07T05:36Z):**
+- `/healthz` returned 200 on three consecutive requests;
+- `GET` and `POST /observations/nonexistent/lead-review` return **401**;
+- `GET /auth/me`, `/engagements`, `/engagements/nonexistent`, and under `/engagements/nonexistent/`
+  `assessment`, `final-report` and `final-report/packages`, and `/release-packages/nonexistent` and
+  its `docx`, return **401**;
+- a route that does not exist returns **404**;
+- the Vercel production deployment of `19f313e` remains `success`.
+
+No signed-in request was made.
+
+**Preservation (read-only, after the deploy, 2026-12-07T05:36Z).** The preflight snapshot file was
+re-read and its digest recomputed by the same method: `ad7b716b…1d3e`, matching. Against it:
+- head `026_observation_lead_reviews`, 39 base tables;
+- the 30 tables: every count and checksum identical (`changed_tables = []`), 133 rows; no table added
+  or missing; no table's `CREATE_TIME` changed;
+- the seven Phase 217–222 tables and `observation_lead_reviews` all 0 rows;
+- runtime grants line-for-line identical to the preflight;
+- the Phase 50 gate PASS (required present, no excess, no global, no grant option);
+- the verifier `verified_safe_no_remediation_required`: 39 base tables, head matches, 441/441, 11/11,
+  0 at risk, no warnings, no schema change or data write.
+
+**Deferred acceptance.** `observation_lead_reviews` is empty, so production holds no
+observation-derived recommendation. No synthetic observation or Lead review was created. This is an
+operational acceptance item, not unfinished implementation: the behaviour is covered by the Phase 227
+harness. When a Lead first approves a real observation at medium or high reliability on a legitimate
+engagement, confirm with signed-in reads that:
+- exactly one bounded recommendation appears, in the Phase 118 wording, quoting the statement;
+- its provenance names the observation and the Lead review, with no evidence, source or review-record
+  id, and the observation stays distinct from evidence;
+- an edit to the observation removes eligibility and the recommendation; a new qualifying review
+  restores it;
+- the assessment and Final Report wording are accurate;
+- existing stored packages are unchanged, and the changed report needs a new package and a new
+  approval chain.

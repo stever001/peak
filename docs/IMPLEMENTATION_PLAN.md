@@ -4568,7 +4568,7 @@ Governance; CLOSED in production (2026-11-06). Implementation `3f18d46`; baselin
 
 ### Phase 227 — Lead-reviewed observation recommendation
 
-Recommendation; implemented in the repository, not deployed. Baseline `ea1a629`. Record:
+Recommendation; CLOSED in production (2026-12-07). Implementation `19f313e`; baseline `ea1a629`. Record:
 [`PHASE227_LEAD_REVIEWED_OBSERVATION_RECOMMENDATION.md`](PHASE227_LEAD_REVIEWED_OBSERVATION_RECOMMENDATION.md).
 
 - [x] Established the gap: Phase 118 reads only evidence-shaped findings, and the assessment never read
@@ -4581,7 +4581,12 @@ Recommendation; implemented in the repository, not deployed. Baseline `ea1a629`.
   discovery sentence are corrected only when such a recommendation exists; client wording to match.
 - [x] `tests/validate_phase227_lead_reviewed_recommendation.py` in `make validate`. Phase 225 and 226
   harness checks that this phase supersedes were narrowed.
-- [ ] Production cutover, not performed: a manual Render API deploy only. No synthetic data.
+- [x] Production cutover (2026-12-07): manual Render API deploy `dep-dcb49onlk1mc73c9dmbg` of
+  `19f313e`, replacing `dep-dbn5717f3r2c73edh4eg` (`55e0dd2`), Auto-Deploy off, clean startup (0
+  errors, 0 critical, 0 warnings). No migration, grant, pin or environment change. Health 200; protected
+  routes 401 logged out. Preservation against the fresh preflight snapshot unchanged; verifier
+  441/441 and 11/11; Phase 50 PASS. Earlier per-table checksums were not recorded, so only the
+  Phase 227 snapshot is a checksum reference.
 - [ ] First live observation recommendation, deferred until a Lead approves a real observation at
   medium or high reliability.
 
