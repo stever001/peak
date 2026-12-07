@@ -8,7 +8,9 @@ not compose the Phase 113–118 functions by hand::
       -> build_persisted_report_inputs       (Phase 113–117: packet view -> report inputs)
       -> fetch_discovery_summaries           (Phase 206, read-only)
       -> build_discovery_assessment_context  (Phase 206, pure)
-      -> build_internal_assessment           (Phase 116–118, plus Phase 206 discovery context)
+      -> fetch_consultant_recommendation_revisions (Phase 228, read-only)
+      -> build_internal_assessment           (Phase 116–118, plus Phase 206 discovery context and
+                                              Phase 228 consultant-authored wording)
       -> render_internal_assessment_markdown (Phase 116, plus Phase 206 discovery sections)
 
 **Orchestration only.** No business rule lives here: claim scope, the finding statement,
@@ -61,6 +63,9 @@ def build_consultant_internal_assessment(connection, engagement_id: str,
     (``LookupError`` / ``EngagementNotVisible``) propagate unchanged, and are raised before any
     discovery row is read.
     """
+    from peak.db.consultant_recommendation_reader import (
+        fetch_consultant_recommendation_revisions,
+    )
     from peak.db.discovery_assessment_reader import fetch_discovery_summaries
     from peak.db.engagement_packet_reader import fetch_engagement_packet_summaries
 
@@ -72,6 +77,7 @@ def build_consultant_internal_assessment(connection, engagement_id: str,
         fetch_discovery_summaries(connection, engagement_id))
     assessment = build_internal_assessment(
         build_persisted_report_inputs(summaries, policy),
-        discovery=discovery if discovery.available else None)
+        discovery=discovery if discovery.available else None,
+        authored=fetch_consultant_recommendation_revisions(connection, engagement_id))
     return ConsultantInternalAssessmentResult(
         assessment=assessment, markdown=render_internal_assessment_markdown(assessment))

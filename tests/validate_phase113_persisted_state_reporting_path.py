@@ -457,6 +457,7 @@ def main() -> int:
               build_persisted_report_inputs(fetched(**strong), None))) == eligible_doc)
 
     print("\n5g. Phase 119 — one-call consultant assessment workflow")
+    import peak.db.consultant_recommendation_reader as authored_reader_module
     import peak.db.discovery_assessment_reader as discovery_reader_module
     import peak.db.engagement_packet_reader as reader_module
     from peak.workflows.consultant_assessment_workflow import build_consultant_internal_assessment
@@ -465,6 +466,9 @@ def main() -> int:
     # which must still produce exactly the Phase 116–118 document the lower-level route produces.
     real_discovery_fetch = discovery_reader_module.fetch_discovery_summaries
     discovery_reader_module.fetch_discovery_summaries = lambda connection, engagement_id: {}
+    # Phase 228 added a third read: no consultant recommendation is the case pinned here.
+    real_authored_fetch = authored_reader_module.fetch_consultant_recommendation_revisions
+    authored_reader_module.fetch_consultant_recommendation_revisions = lambda c, e: []
     try:
         for label, state, lower in (("blocked", fetched(persisted_scopes=PERSISTED,
                                      persisted_summaries={EV_R1_COVERAGE: STATEMENT}), assessment),
@@ -482,6 +486,7 @@ def main() -> int:
     finally:
         reader_module.fetch_engagement_packet_summaries = real_fetch
         discovery_reader_module.fetch_discovery_summaries = real_discovery_fetch
+        authored_reader_module.fetch_consultant_recommendation_revisions = real_authored_fetch
 
     print("\n6. Posture stays blocked")
     check("recommendations are empty and blocked",

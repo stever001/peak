@@ -46,8 +46,8 @@ from starlette.concurrency import run_in_threadpool
 
 from peak import accounts, workspace
 from peak.workspace import (
-    approvals, discovery, engagement_phases, evidence_storage, observation_evidence,
-    observation_reviews, peak_method_phases, phase_evidence, phase_work_record, task_observations,
+    approvals, consultant_recommendations, discovery, engagement_phases, evidence_storage,
+    observation_evidence, observation_reviews, peak_method_phases, phase_evidence, phase_work_record, task_observations,
 )
 
 SESSION_COOKIE = "peak_session"
@@ -192,6 +192,18 @@ class ObservationCreateIn(ObservationUpdateIn):
 
 class TaskObservationIn(ObservationUpdateIn):
     """Phase 222: an observation recorded during a phase task. Never part of an interview."""
+
+
+class RecommendationRevisionIn(BaseModel):
+    """Phase 228: a consultant's recommendation for an eligible finding, or its withdrawal, naming
+    the finding's support and the current revision they were shown."""
+    model_config = ConfigDict(extra="forbid")
+    subject_kind: Literal["evidence", "observation"]
+    subject_id: str = Field(min_length=1, max_length=64)
+    action: Literal["author", "withdraw"]
+    recommendation_text: Optional[str] = Field(default=None, max_length=8000)
+    support_hash: str = Field(max_length=64)
+    current_revision_id: Optional[str] = Field(max_length=64)
 
 
 class LeadReviewIn(BaseModel):
@@ -921,7 +933,24 @@ def create_app(
             # Phase 222: the phase task each work observation was recorded during, also beside it.
             "observation_origins": task_observations.engagement_origins(session_factory,
                                                                         engagement_id),
+            # Phase 228: every consultant recommendation revision, newest first per finding.
+            "recommendation_history": consultant_recommendations.engagement_recommendation_history(
+                session_factory, engagement_id),
         }
+
+    # --- Phase 228: a consultant's recommendation for an eligible finding ----------------------
+
+    @app.post("/engagements/{engagement_id}/recommendations")
+    def engagement_recommendation_post(engagement_id: str, body: RecommendationRevisionIn,
+                                       me: dict = Depends(current_consultant)):
+        """Record the consultant's own recommendation for one eligible finding, or withdraw it.
+
+        It approves nothing and changes no finding, review, eligibility, report or package: the
+        assessment and the draft Final Report read it on their next request.
+        """
+        return {"recommendation": _workspace_call(
+            consultant_recommendations.record_recommendation, session_factory, engagement_id,
+            body.model_dump(), me["id"])}
 
     # --- Phase 208: final report foundation (read-only, derived; any authenticated consultant) --
 

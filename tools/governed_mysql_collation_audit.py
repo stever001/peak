@@ -190,6 +190,10 @@ EXACT_CLASS = {
     "evidence_kind": GOVERNED_ENUM,
     "storage_backend": GOVERNED_ENUM,
     "storage_key": GOVERNED_IDENTIFIER,
+    # Phase 228 consultant recommendation revisions: what a revision rests on (evidence or an
+    # observation) and what it does (author or withdraw) are closed vocabularies (CHECK-constrained).
+    "subject_kind": GOVERNED_ENUM,
+    "action": GOVERNED_ENUM,
 }
 
 #: Suffix/substring patterns, applied in order when no exact name matches.

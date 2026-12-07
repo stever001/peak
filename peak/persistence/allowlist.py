@@ -267,6 +267,12 @@ WORKSPACE_WRITE_COLUMNS = {
     ("observation_lead_reviews", "create_observation_lead_review"):
         frozenset({"id", "client_id", "engagement_id", "observation_id", "reviewer_consultant_id",
                    "decision", "reliability", "reviewed_statement", "review_number"}),
+    # Phase 228: a consultant's recommendation for an eligible finding, or its withdrawal.
+    # Create-only; a newer revision supersedes.
+    ("consultant_recommendation_revisions", "create_consultant_recommendation_revision"):
+        frozenset({"id", "client_id", "engagement_id", "subject_kind", "subject_id",
+                   "revision_number", "action", "recommendation_text", "supporting_statement",
+                   "support_provenance", "author_consultant_id"}),
 }
 
 #: Columns the workspace path may never write: governance, classification, review/audit, and
@@ -358,6 +364,9 @@ assert all(action.startswith("create_")
 #: Phase 226: a Lead review is create-only; a newer review supersedes it, nothing edits it.
 assert all(action.startswith("create_")
            for table, action in WORKSPACE_WRITE_COLUMNS if table == "observation_lead_reviews")
+#: Phase 228: a recommendation revision is create-only; a newer revision supersedes it.
+assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COLUMNS
+           if table == "consultant_recommendation_revisions")
 assert not any(cols & (ROADMAP_ITEM_FRAMING_COLUMNS | PHASE_TASK_FRAMING_COLUMNS)
                for (table, action), cols in WORKSPACE_WRITE_COLUMNS.items()
                if table in ENGAGEMENT_PHASE_RECORD_TABLES and not action.startswith("create_"))

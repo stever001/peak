@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { ConsultantRecommendation } from "@/components/consultant-recommendation";
 import { LinkedEvidenceList } from "@/components/linked-evidence";
 import { ObservedDuring } from "@/components/observed-during";
 import type {
@@ -12,8 +13,9 @@ import type {
   LinkedEvidence,
   LowHangingFruitCandidate,
   ObservationOrigin,
+  RecommendationRevision,
 } from "@/lib/api";
-import { BASIS_LABELS, fromLeadReviewedObservation, LEVEL_LABELS } from "@/lib/labels";
+import { BASIS_LABELS, consultantAuthored, fromLeadReviewedObservation, LEVEL_LABELS } from "@/lib/labels";
 
 export function Pill({ children, tone = "bg-line" }: { children: React.ReactNode; tone?: string }) {
   return <span className={`inline-flex rounded-full px-3 py-1 text-xs font-semibold text-ink ${tone}`}>{children}</span>;
@@ -258,15 +260,19 @@ export function Coverage({ c }: { c: InterviewCoverage }) {
  * The internal assessment: discovery material and evidence-backed material side by side, each
  * under its own label. It is a working document, not a client deliverable and not a final report.
  */
-export function AssessmentView({ a, engagementId, evidence, origins }: {
+export function AssessmentView({ a, engagementId, evidence, origins, history }: {
   a: InternalAssessment;
   engagementId: string;
   /** Phase 221: shown beside discovery findings; never part of the assessment or its logic. */
   evidence?: ObservationEvidence;
   /** Phase 222: the phase task each work observation was recorded during, also only beside it. */
   origins?: Record<string, ObservationOrigin>;
+  /** Phase 228: each finding's consultant recommendation revisions, keyed "kind:subject". */
+  history?: Record<string, RecommendationRevision[]>;
 }) {
   const d = a.discovery;
+  const supports = new Map((a.recommendation_supports ?? []).map((s) => [s.recommendation_id, s]));
+  const unavailable = a.unavailable_authored_recommendations ?? [];
   return (
     <div className="space-y-6">
       <section className="peak-card border-attention">
@@ -350,11 +356,23 @@ export function AssessmentView({ a, engagementId, evidence, origins }: {
           <ul className="space-y-3">
             {a.recommendations.map((r) => (
               <li key={r.recommendation_id} className="rounded-peak border border-line bg-surface p-4">
+                <div className="mb-2">
+                  <Pill tone={consultantAuthored(r) ? "bg-highlight" : "bg-line"}>
+                    {consultantAuthored(r) ? "Consultant-authored" : "Fixed bounded wording"}
+                  </Pill>
+                </div>
                 <p>{r.text}</p>
                 <p className="mt-2 text-sm text-ink-muted">
                   Internal only · requires human review · for finding {r.finding_id}
                   {fromLeadReviewedObservation(r) && " · a Lead-reviewed consultant observation, not evidence"}
                 </p>
+                {supports.get(r.recommendation_id) && (() => {
+                  const s = supports.get(r.recommendation_id)!;
+                  return (
+                    <ConsultantRecommendation engagementId={engagementId} rec={r} support={s}
+                                              history={history?.[`${s.subject_kind}:${s.subject_id}`] ?? []} />
+                  );
+                })()}
               </li>
             ))}
           </ul>
@@ -372,6 +390,24 @@ export function AssessmentView({ a, engagementId, evidence, origins }: {
           </>
         )}
       </Section>
+
+      {unavailable.length > 0 && (
+        <Section title="Consultant recommendations not in current use" kind="report">
+          <p className="mb-3 text-sm text-ink-muted">
+            Kept as history. They are not in the recommendations above, the draft Final Report or any new package.
+          </p>
+          <ul className="space-y-3">
+            {unavailable.map((u) => (
+              <li key={u.revision_id} className="rounded-peak border border-line bg-surface p-4">
+                <p>{u.recommendation_text}</p>
+                <p className="mt-2 text-sm text-ink-muted">
+                  For {u.finding_id ? `finding ${u.finding_id}` : `${u.subject_kind} ${u.subject_id}`} · not in use: {u.reason}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <Section title="Review status and limitations" kind="evidence">
         <dl className="grid gap-5 sm:grid-cols-2">

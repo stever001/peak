@@ -28,8 +28,9 @@ export function ObservationLeadReview({ state, action }: { state: LeadReviewStat
           The engagement’s Lead Consultant can approve this observation, exactly as it reads now, for internal
           reliance as an operational finding, and rate its reliability. An approval rated medium or high makes
           it eligible to support a recommendation. <span className="font-medium text-ink">The review writes no
-          recommendation itself:</span> an eligible observation receives one fixed recommendation worded from its
-          text, in the internal assessment and the draft Final Report, and it still is not evidence. If the
+          recommendation itself:</span> an eligible observation receives one recommendation in the internal
+          assessment and the draft Final Report — the fixed wording from its text, unless a consultant writes their
+          own there — and it still is not evidence. If the
           observation is edited afterwards, the approval no longer applies until the Lead reviews it again.
         </p>
       </div>
@@ -45,7 +46,7 @@ export function ObservationLeadReview({ state, action }: { state: LeadReviewStat
             </ul>
           )}
           {e.recommendation_eligible && (
-            <p className="mt-1 text-sm text-ink-muted">Eligible. Its one bounded recommendation needs human review.</p>
+            <p className="mt-1 text-sm text-ink-muted">Eligible. Its one recommendation needs human review; a consultant can write it on the assessment.</p>
           )}
         </div>
       )}

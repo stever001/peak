@@ -24,6 +24,16 @@ Phase 226 eligibility has no blocker receives one recommendation from the same t
 statement. Its provenance is the observation and the Lead review, never evidence, a source record
 or a review record. Every other discovery finding receives none.
 
+**Phase 228: a consultant may write the recommendation for an eligible finding.** The builder is
+given the engagement's stored consultant recommendation revisions. For each finding that has a
+recommendation above, the current revision for its subject (the evidence it cites, or the
+observation it quotes) replaces the bounded wording **only while the finding still has exactly the
+statement and review provenance the consultant wrote against**; the recommendation keeps its id and
+provenance and names its author and revision. Otherwise the bounded wording stays, and a current
+revision that no longer applies is listed as unavailable with a fixed reason. A withdrawal restores
+the bounded wording. Nothing here judges, edits or generates the consultant's text, and no finding
+becomes eligible because a consultant wrote for it.
+
 **Internal only.** ``audience`` is internal, ``status`` is internal draft, ``client_facing`` is
 always false, and human review is always required.
 
@@ -45,6 +55,8 @@ docs/PHASE116_CONSULTANT_INTERNAL_ASSESSMENT.md.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
@@ -135,11 +147,82 @@ class InternalRecommendation:
     requires_human_review: bool = True
     supporting_observation_ids: List[str] = field(default_factory=list)
     supporting_lead_review_ids: List[str] = field(default_factory=list)
+    #: Phase 228: set only when the text is a consultant's own, from this stored revision.
+    authored_revision_id: Optional[str] = None
+    authored_by_consultant_id: Optional[str] = None
 
 
 #: Phase 227: the provenance fields a stored version omits when empty, so evidence-backed content
 #: and every version stored before them keep their exact canonical form.
 OBSERVATION_PROVENANCE_FIELDS = ("supporting_observation_ids", "supporting_lead_review_ids")
+#: Phase 228: the authorship fields a stored version omits when empty, for the same reason.
+AUTHORSHIP_FIELDS = ("authored_revision_id", "authored_by_consultant_id")
+#: Every optional recommendation field a stored version omits when empty.
+OPTIONAL_RECOMMENDATION_FIELDS = OBSERVATION_PROVENANCE_FIELDS + AUTHORSHIP_FIELDS
+
+#: Phase 228: what a recommendation can rest on, as stored on a consultant revision.
+SUBJECT_EVIDENCE = "evidence"
+SUBJECT_OBSERVATION = "observation"
+ACTION_AUTHOR = "author"
+ACTION_WITHDRAW = "withdraw"
+
+#: Phase 228: why a consultant's current recommendation is not in current use. Stable wording.
+AUTHORED_UNAVAILABLE_NOT_ELIGIBLE = (
+    "The finding it was written for is not currently eligible to support a recommendation.")
+AUTHORED_UNAVAILABLE_STATEMENT_CHANGED = (
+    "The finding's statement has changed since it was written; write it again for the current "
+    "statement.")
+AUTHORED_UNAVAILABLE_SUPPORT_CHANGED = (
+    "The review behind the finding has changed since it was written; write it again for the current "
+    "review.")
+
+
+@dataclass
+class RecommendationSupport:
+    """Phase 228: what one eligible finding's recommendation rests on, for a consultant to write against.
+
+    Derived on every read. ``support_hash`` is what a write must name, so a consultant's text is
+    never recorded against a statement or review they were not shown.
+    """
+
+    recommendation_id: str
+    finding_id: str
+    subject_kind: str
+    subject_id: str
+    statement: str
+    provenance: Dict[str, List[str]] = field(default_factory=dict)
+    support_hash: str = ""
+    #: The subject's newest stored revision, whatever it says, or ``None`` when it has none.
+    current_revision_id: Optional[str] = None
+    current_revision_number: int = 0
+
+
+@dataclass
+class UnavailableAuthoredRecommendation:
+    """Phase 228: a consultant's current recommendation that cannot be used now, and why. Kept as
+    history; it never reaches the recommendations, the Final Report or a package."""
+
+    revision_id: str
+    subject_kind: str
+    subject_id: str
+    recommendation_text: str
+    authored_by_consultant_id: Optional[str]
+    reason: str
+    finding_id: Optional[str] = None
+
+
+def support_hash(subject_kind: str, subject_id: str, statement: str,
+                 provenance: Dict[str, List[str]]) -> str:
+    """The SHA-256 of a finding's support, in a canonical form. Deterministic."""
+    canonical = json.dumps({"kind": subject_kind, "subject_id": subject_id, "statement": statement,
+                            "provenance": provenance}, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def consultant_authored(rec: "InternalRecommendation") -> bool:
+    """Phase 228: whether ``rec`` is in a consultant's own words rather than the bounded wording."""
+    return bool(rec.authored_revision_id)
 
 
 def recommendation_id_for(finding_id: str) -> str:
@@ -171,6 +254,11 @@ class InternalAssessment:
     recommendation_status: str = RECOMMENDATIONS_BLOCKED
     recommendation_blocked_reasons: List[str] = field(default_factory=list)
     recommendations: List[InternalRecommendation] = field(default_factory=list)
+    #: Phase 228: one per recommendation, what it rests on (derived; never in the Final Report).
+    recommendation_supports: List[RecommendationSupport] = field(default_factory=list)
+    #: Phase 228: consultant recommendations that no longer apply, with the reason.
+    unavailable_authored_recommendations: List[UnavailableAuthoredRecommendation] = field(
+        default_factory=list)
     #: Phase 206 consultant discovery material, or ``None`` when the engagement has none. It is
     #: displayed beside the evidence-backed sections and never merged into them.
     discovery: Optional[DiscoveryAssessmentContext] = None
@@ -196,6 +284,11 @@ def _observation_recommendations(discovery: Optional[DiscoveryAssessmentContext]
 
     Same template, same id rule. Provenance is the observation and its current Lead review only.
     """
+    return [rec for rec, _ in _observation_recommendations_with_statements(discovery)]
+
+
+def _observation_recommendations_with_statements(discovery: Optional[DiscoveryAssessmentContext]):
+    """``(recommendation, statement)`` for each Phase 226-eligible discovery finding."""
     if discovery is None:
         return []
     eligibility = {e.finding_id: e for e in discovery.recommendation_eligibility}
@@ -206,14 +299,89 @@ def _observation_recommendations(discovery: Optional[DiscoveryAssessmentContext]
                 or e.lead_review is None or not e.lead_review.statement_matches
                 or not e.observation_id):
             continue
-        out.append(InternalRecommendation(
+        out.append((InternalRecommendation(
             recommendation_id=recommendation_id_for(finding.finding_id),
             finding_id=finding.finding_id,
             text=RECOMMENDATION_TEMPLATE.format(statement=finding.statement),
             supporting_observation_ids=[e.observation_id],
             supporting_lead_review_ids=[e.lead_review.review_id],
-        ))
+        ), finding.statement))
     return out
+
+
+def _support(rec: InternalRecommendation, statement: str) -> RecommendationSupport:
+    """What ``rec`` rests on: its subject, the exact statement, and its review provenance."""
+    if from_lead_reviewed_observation(rec):
+        kind, subject = SUBJECT_OBSERVATION, rec.supporting_observation_ids[0]
+        provenance = {"observation_ids": sorted(rec.supporting_observation_ids),
+                      "lead_review_ids": sorted(rec.supporting_lead_review_ids)}
+    else:
+        kind, subject = SUBJECT_EVIDENCE, rec.supporting_evidence_ids[0]
+        provenance = {"evidence_ids": sorted(rec.supporting_evidence_ids),
+                      "source_ids": sorted(rec.supporting_source_ids),
+                      "review_ids": sorted(rec.supporting_review_ids)}
+    return RecommendationSupport(
+        recommendation_id=rec.recommendation_id, finding_id=rec.finding_id, subject_kind=kind,
+        subject_id=subject, statement=statement, provenance=provenance,
+        support_hash=support_hash(kind, subject, statement, provenance))
+
+
+def _current_revisions(authored, engagement_id: Optional[str]) -> Dict[tuple, dict]:
+    """The highest-numbered stored revision per subject of this engagement."""
+    current: Dict[tuple, dict] = {}
+    for r in authored or []:
+        if engagement_id and r.get("engagement_id") not in (None, engagement_id):
+            continue  # another engagement's revision never counts
+        key = (r.get("subject_kind"), r.get("subject_id"))
+        if key not in current or (r.get("revision_number") or 0) > (
+                current[key].get("revision_number") or 0):
+            current[key] = r
+    return current
+
+
+def _apply_authored(assessment: "InternalAssessment", statements: Dict[str, str], authored) -> None:
+    """Phase 228: put each still-valid consultant recommendation in place of the bounded wording.
+
+    One recommendation per finding either way: the text is replaced, never added. A current
+    revision written against other support is listed as unavailable, with a fixed reason.
+    """
+    current = _current_revisions(authored, assessment.engagement_id)
+    supported = set()
+    for rec in assessment.recommendations:
+        support = _support(rec, statements[rec.recommendation_id])
+        key = (support.subject_kind, support.subject_id)
+        supported.add(key)
+        r = current.get(key)
+        if r is not None:
+            support.current_revision_id = r.get("revision_id")
+            support.current_revision_number = r.get("revision_number") or 0
+        assessment.recommendation_supports.append(support)
+        if r is None or r.get("action") != ACTION_AUTHOR:
+            continue
+        if (r.get("supporting_statement") == support.statement
+                and r.get("support_provenance") == support.provenance):
+            rec.text = r["recommendation_text"]
+            rec.authored_revision_id = r["revision_id"]
+            rec.authored_by_consultant_id = r.get("author_consultant_id")
+            continue
+        reason = (AUTHORED_UNAVAILABLE_STATEMENT_CHANGED
+                  if r.get("supporting_statement") != support.statement
+                  else AUTHORED_UNAVAILABLE_SUPPORT_CHANGED)
+        assessment.unavailable_authored_recommendations.append(
+            _unavailable(r, reason, rec.finding_id))
+    for key in sorted(k for k in current if k not in supported):
+        r = current[key]
+        if r.get("action") == ACTION_AUTHOR:
+            assessment.unavailable_authored_recommendations.append(
+                _unavailable(r, AUTHORED_UNAVAILABLE_NOT_ELIGIBLE, None))
+
+
+def _unavailable(r: dict, reason: str, finding_id: Optional[str]) -> UnavailableAuthoredRecommendation:
+    return UnavailableAuthoredRecommendation(
+        revision_id=r["revision_id"], subject_kind=r.get("subject_kind"),
+        subject_id=r.get("subject_id"), recommendation_text=r.get("recommendation_text") or "",
+        authored_by_consultant_id=r.get("author_consultant_id"), reason=reason,
+        finding_id=finding_id)
 
 
 def _confidence_notes(findings: List[AssessmentFinding]) -> List[str]:
@@ -237,8 +405,8 @@ def _confidence_notes(findings: List[AssessmentFinding]) -> List[str]:
 
 
 def build_internal_assessment(report_inputs,
-                              discovery: Optional[DiscoveryAssessmentContext] = None
-                              ) -> InternalAssessment:
+                              discovery: Optional[DiscoveryAssessmentContext] = None,
+                              authored: Optional[List[dict]] = None) -> InternalAssessment:
     """Build an :class:`InternalAssessment` from Phase 111 reporting inputs.
 
     Findings keep the order the bridge produced, so the same inputs always yield the same document.
@@ -248,6 +416,10 @@ def build_internal_assessment(report_inputs,
     ``confidence_notes``, or ``limitations``. Phase 227: each of its findings with no Phase 226
     blocker adds one recommendation after the evidence-backed ones. Passing ``None`` — or a context
     with no eligible observation — leaves the assessment exactly as Phases 116–118 produced it.
+
+    ``authored`` (Phase 228) is the engagement's stored consultant recommendation revisions. Each
+    replaces the bounded wording of its finding's one recommendation while its support still
+    holds. ``None`` or an empty list leaves every recommendation in the bounded wording.
     """
     engagement = report_inputs.engagement or {}
     assessment = InternalAssessment(
@@ -278,12 +450,17 @@ def build_internal_assessment(report_inputs,
             recommendation_blocked_reasons=list(item.recommendation_blocked_reasons),
         ))
 
+    statements: Dict[str, str] = {}
     for finding in assessment.findings:
         recommendation = _recommendation_for(finding)
         if recommendation is not None:
             finding.recommendation_id = recommendation.recommendation_id
             assessment.recommendations.append(recommendation)
-    assessment.recommendations += _observation_recommendations(discovery)
+            statements[recommendation.recommendation_id] = finding.statement
+    for recommendation, statement in _observation_recommendations_with_statements(discovery):
+        assessment.recommendations.append(recommendation)
+        statements[recommendation.recommendation_id] = statement
+    _apply_authored(assessment, statements, authored)
     if assessment.recommendations:
         assessment.recommendation_status = RECOMMENDATIONS_INTERNAL_DRAFT
 
@@ -352,11 +529,11 @@ def _render_north_star(discovery: Optional[DiscoveryAssessmentContext]) -> List[
 
 
 def _render_discovery_summary(discovery: Optional[DiscoveryAssessmentContext],
-                              recommended: bool = False) -> List[str]:
+                              recommended: bool = False, authored: bool = False) -> List[str]:
     """Interview coverage as counts. No completeness percentage over an ambiguous denominator."""
     lines = [f"## {DISCOVERY_SECTION_TITLE}", "",
              discovery_not_evidence_text(discovery.findings if discovery else None,
-                                         lead_reviewed(discovery), recommended), ""]
+                                         lead_reviewed(discovery), recommended, authored), ""]
     if discovery is None or not discovery.available:
         return lines + [f"_{NO_DISCOVERY_TEXT}_", ""]
     coverage = discovery.coverage
@@ -479,7 +656,9 @@ def render_internal_assessment_markdown(assessment: InternalAssessment) -> str:
     lines += _render_north_star(assessment.discovery)
     lines += _render_discovery_summary(
         assessment.discovery,
-        any(from_lead_reviewed_observation(r) for r in assessment.recommendations))
+        any(from_lead_reviewed_observation(r) for r in assessment.recommendations),
+        any(from_lead_reviewed_observation(r) and consultant_authored(r)
+            for r in assessment.recommendations))
     lines += _render_discovery_findings(assessment.discovery)
     lines += _render_low_hanging_fruit(assessment.discovery)
 
@@ -525,12 +704,20 @@ def render_internal_assessment_markdown(assessment: InternalAssessment) -> str:
                   f"available from the current evidence posture, and none was drafted.", ""]
         lines += [f"- {reason}" for reason in assessment.recommendation_blocked_reasons]
         lines.append("")
+    elif any(consultant_authored(r) for r in assessment.recommendations):
+        authored = sum(1 for r in assessment.recommendations if consultant_authored(r))
+        lines += [f"**Internal draft.** {len(assessment.recommendations)} internal "
+                  f"recommendation(s), only for recommendation-eligible findings: {authored} in a "
+                  f"consultant's own words, the rest in the fixed bounded wording. Internal only; "
+                  f"each requires human review.", ""]
     else:
         lines += [f"**Internal draft.** {len(assessment.recommendations)} bounded internal "
                   f"recommendation(s), only for recommendation-eligible findings. Internal only; each "
                   f"requires human review.", ""]
     for rec in assessment.recommendations:
         lines += [f"### {rec.recommendation_id} — for {rec.finding_id}", "", rec.text, ""]
+        if consultant_authored(rec):
+            lines.append(f"- {authorship_line(rec)}")
         if from_lead_reviewed_observation(rec):
             lines += [f"- Consultant observation: {', '.join(rec.supporting_observation_ids)} "
                       f"(not evidence)",
@@ -541,4 +728,21 @@ def render_internal_assessment_markdown(assessment: InternalAssessment) -> str:
                       f"- Supporting reviews: {', '.join(rec.supporting_review_ids) or 'none'}"]
         lines += [f"- Internal only: {'yes' if rec.internal_only else 'no'}",
                   f"- Requires human review: {'yes' if rec.requires_human_review else 'no'}", ""]
+    if assessment.unavailable_authored_recommendations:
+        lines += ["### Consultant recommendations not in current use", "",
+                  "Kept as history. They are not in the recommendations above, the Final Report or "
+                  "any new package.", ""]
+        for u in assessment.unavailable_authored_recommendations:
+            lines += [f"- {u.recommendation_text}",
+                      f"  - For {u.subject_kind} {u.subject_id}; revision {u.revision_id} by "
+                      f"consultant {u.authored_by_consultant_id or 'not recorded'}",
+                      f"  - Not in use: {u.reason}"]
+        lines.append("")
     return "\n".join(lines)
+
+
+def authorship_line(rec: InternalRecommendation) -> str:
+    """Phase 228: who wrote a consultant-authored recommendation, by identifier."""
+    return (f"Written by consultant {rec.authored_by_consultant_id or 'not recorded'} "
+            f"(revision {rec.authored_revision_id}); a consultant's own recommendation, not "
+            f"generated by Peak")

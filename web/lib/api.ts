@@ -368,6 +368,48 @@ export type InternalRecommendation = {
   /** Phase 227: set only for a recommendation resting on a Lead-reviewed observation (not evidence). */
   supporting_observation_ids?: string[];
   supporting_lead_review_ids?: string[];
+  /** Phase 228: set only when the text is a consultant's own words, from this stored revision. */
+  authored_revision_id?: string | null;
+  authored_by_consultant_id?: string | null;
+};
+
+// --- Phase 228: consultant-authored recommendations -------------------------------------------
+
+export type RecommendationSubjectKind = "evidence" | "observation";
+
+/** What one eligible finding's recommendation rests on. Derived; a write must name `support_hash`. */
+export type RecommendationSupport = {
+  recommendation_id: string;
+  finding_id: string;
+  subject_kind: RecommendationSubjectKind;
+  subject_id: string;
+  statement: string;
+  provenance: Record<string, string[]>;
+  support_hash: string;
+  current_revision_id: string | null;
+  current_revision_number: number;
+};
+
+/** A consultant's current recommendation that cannot be used now, kept as history. */
+export type UnavailableAuthoredRecommendation = {
+  revision_id: string;
+  subject_kind: RecommendationSubjectKind;
+  subject_id: string;
+  recommendation_text: string;
+  authored_by_consultant_id: string | null;
+  reason: string;
+  finding_id: string | null;
+};
+
+export type RecommendationRevision = {
+  revision_id: string;
+  revision_number: number;
+  action: "author" | "withdraw";
+  recommendation_text: string | null;
+  supporting_statement: string;
+  author_consultant_id: string;
+  author: string | null;
+  created_at: string | null;
 };
 
 export type InternalAssessment = {
@@ -386,6 +428,9 @@ export type InternalAssessment = {
   recommendation_status: string;
   recommendation_blocked_reasons: string[];
   recommendations: InternalRecommendation[];
+  /** Phase 228: absent before 228. */
+  recommendation_supports?: RecommendationSupport[];
+  unavailable_authored_recommendations?: UnavailableAuthoredRecommendation[];
   /** Null when the engagement has no discovery material. */
   discovery: DiscoveryAssessmentContext | null;
 };
@@ -398,6 +443,8 @@ export type AssessmentResponse = {
   observation_evidence?: Record<string, LinkedEvidence[]>;
   /** Phase 222: the phase task each work observation was recorded during. Absent before 222. */
   observation_origins?: Record<string, ObservationOrigin>;
+  /** Phase 228: each finding's consultant recommendation revisions, newest first, keyed "kind:subject". */
+  recommendation_history?: Record<string, RecommendationRevision[]>;
 };
 
 // --- Phase 208: final report foundation (internal, derived, read-only) -------------------------

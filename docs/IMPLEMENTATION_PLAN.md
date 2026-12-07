@@ -4590,6 +4590,26 @@ Recommendation; CLOSED in production (2026-12-07). Implementation `19f313e`; bas
 - [ ] First live observation recommendation, deferred until a Lead approves a real observation at
   medium or high reliability.
 
+### Phase 228 — Consultant-authored recommendations
+
+Recommendation; implemented in the repository, not deployed. Baseline `7a0a624`. Record:
+[`PHASE228_CONSULTANT_AUTHORED_RECOMMENDATIONS.md`](PHASE228_CONSULTANT_AUTHORED_RECOMMENDATIONS.md).
+
+- [x] Established the gap: the bounded Phase 118/227 wording never says what the consultant
+  recommends, and no record can hold that fact.
+- [x] Migration `027_consultant_recommendation_revisions`: one append-only table of numbered
+  revisions per subject (evidence or observation), keeping the statement and provenance written
+  against; no eligibility stored, no grant change. The verifier pin stays at 026.
+- [x] Any signed-in consultant may write, revise or withdraw for a currently eligible finding through
+  `POST /engagements/{id}/recommendations`, naming the support and current revision shown; stale,
+  ineligible, cross-engagement and audit-framed submissions refused; replay writes nothing.
+- [x] The assessment puts a valid revision's words in place of the bounded wording (one per
+  finding); a changed finding takes it out of use with a stated reason. Final Report wording that would
+  become false is corrected only then; no new approval; packages go stale through Phase 213.
+- [x] `tests/validate_phase228_consultant_authored_recommendations.py` in `make validate`.
+- [ ] Production cutover, not performed: apply 027 under the migration credential, move the verifier
+  pin, then a manual Render API deploy. No synthetic data.
+
 **Still to do:**
 
 - Persistence model and data retention/privacy strategy (prerequisite for storing

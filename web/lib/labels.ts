@@ -48,3 +48,8 @@ export const FINDING_CLASS_LABELS: Record<string, string> = {
 export function fromLeadReviewedObservation(r: InternalRecommendation): boolean {
   return (r.supporting_observation_ids?.length ?? 0) > 0;
 }
+
+/** Phase 228: whether a recommendation is in a consultant's own words rather than the fixed wording. */
+export function consultantAuthored(r: InternalRecommendation): boolean {
+  return Boolean(r.authored_revision_id);
+}

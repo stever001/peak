@@ -140,6 +140,25 @@ export async function recordLeadReview(
   return { success: decision === "decline" ? "Review recorded: declined." : "Review recorded: approved for internal reliance." };
 }
 
+/** Phase 228: a consultant's own recommendation for an eligible finding, or its withdrawal. */
+export async function recordRecommendation(
+  engagementId: string, subjectKind: string, subjectId: string, _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  const action = text(formData, "action");
+  const res = await send(`/engagements/${encodeURIComponent(engagementId)}/recommendations`, "POST", {
+    subject_kind: subjectKind,
+    subject_id: subjectId,
+    action,
+    recommendation_text: action === "author" ? text(formData, "recommendation_text") : null,
+    support_hash: text(formData, "support_hash"),
+    current_revision_id: text(formData, "current_revision_id") || null,
+  });
+  if (!res.ok) return refusal(res);
+  revalidatePath(`/engagements/${engagementId}/assessment`);
+  revalidatePath(`/engagements/${engagementId}/final-report`);
+  return { success: action === "withdraw" ? "Withdrawn. The fixed wording applies again." : "Recommendation saved." };
+}
+
 export async function updateObservation(
   observationId: string, engagementId: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {

@@ -32,7 +32,9 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .final_report import (
     BOUNDARY_STATEMENTS,
+    CONSULTANT_AUTHORED_BOUNDARY,
     RECOMMENDATIONS_BOUNDARY_LEAD_REVIEWED,
+    RECOMMENDATIONS_BOUNDARY_LEAD_REVIEWED_AUTHORED,
     RECOMMENDATIONS_TITLE_LEAD_REVIEWED,
     REPORT_STATUS_TEXT,
     SECTION_RECOMMENDATIONS,
@@ -40,7 +42,7 @@ from .final_report import (
     FinalReport,
     recommendation_source_line,
 )
-from .internal_assessment import _trace_line, from_lead_reviewed_observation
+from .internal_assessment import _trace_line, consultant_authored, from_lead_reviewed_observation
 
 INTERNAL_FOOTER_TEXT = "Internal draft · Not client-facing · Requires consultant review"
 INTERNAL_TITLE = "Final report"
@@ -58,7 +60,19 @@ CLIENT_TEXT: Dict[str, Optional[str]] = {
         "Recommendations appear only for evidence-backed findings that meet the recommendation "
         "eligibility rules, and for consultant observations the engagement lead approved for "
         "reliance. Those observations are not evidence."),
+    # Phase 228: the same sentence when such a recommendation is in a consultant's own words, and
+    # the statement saying whose words they are, without the internal approval wording.
+    RECOMMENDATIONS_BOUNDARY_LEAD_REVIEWED_AUTHORED: (
+        "Recommendations appear only for evidence-backed findings that meet the recommendation "
+        "eligibility rules, and for consultant observations the engagement lead approved for "
+        "reliance. Those observations are not evidence."),
+    CONSULTANT_AUTHORED_BOUNDARY: (
+        "A recommendation marked as the consultant's own is written in the consultant's words for an "
+        "eligible finding. It is an advisory process-improvement recommendation."),
 }
+
+#: Phase 228: the client line under a recommendation in the consultant's own words.
+CLIENT_AUTHORED_RECOMMENDATION_LINE = "The consultant's own recommendation"
 
 #: Phase 227: the client line under a recommendation resting on a Lead-reviewed observation.
 CLIENT_OBSERVATION_RECOMMENDATION_LINE = (
@@ -88,6 +102,8 @@ PEAK_INTERNAL_MARKERS: Tuple[str, ...] = (
     SECTION_TITLES[SECTION_RECOMMENDATIONS],
     RECOMMENDATIONS_BOUNDARY_LEAD_REVIEWED,
     RECOMMENDATIONS_TITLE_LEAD_REVIEWED,
+    RECOMMENDATIONS_BOUNDARY_LEAD_REVIEWED_AUTHORED,
+    CONSULTANT_AUTHORED_BOUNDARY,
 )
 #: The composer's own count templates that name recommendations "internal".
 PEAK_INTERNAL_PATTERNS: Tuple["re.Pattern[str]", ...] = tuple(
@@ -214,11 +230,12 @@ class Presentation:
     def recommendation_details(self, rec) -> List[str]:
         if not self.client:
             return [recommendation_source_line(rec), INTERNAL_RECOMMENDATION_LINE]
+        authored = [CLIENT_AUTHORED_RECOMMENDATION_LINE] if consultant_authored(rec) else []
         if from_lead_reviewed_observation(rec):
-            return [CLIENT_OBSERVATION_RECOMMENDATION_LINE]
+            return [CLIENT_OBSERVATION_RECOMMENDATION_LINE] + authored
         evidence = [self.label(e) for e in rec.supporting_evidence_ids if self.label(e)]
         line = f"For {self.label(rec.finding_id) or 'its finding'}"
-        return [line + (f"; {', '.join(evidence).lower()}" if evidence else "")]
+        return [line + (f"; {', '.join(evidence).lower()}" if evidence else "")] + authored
 
     def docx_file_name(self, report: FinalReport, internal_name: str) -> str:
         if not self.client:

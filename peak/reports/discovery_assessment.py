@@ -104,6 +104,13 @@ RECOMMENDED_TAIL = (
     "carries a reliability rating and can be eligible to support a recommendation. None of it "
     "supports a formal recommendation on its own: an eligible observation supports only the fixed, "
     "bounded recommendation wording, and it never becomes evidence.")
+#: Phase 228: the same, when an eligible observation's recommendation is in a consultant's words.
+AUTHORED_TAIL = (
+    "it carries no evidence review status. Only an observation shown with an approving Lead review "
+    "carries a reliability rating and can be eligible to support a recommendation. None of it "
+    "supports a formal recommendation on its own: an eligible observation supports one "
+    "recommendation, in the fixed bounded wording or in a consultant's own words, and it never "
+    "becomes evidence.")
 assert _NO_STANDING_TAIL in DISCOVERY_NOT_EVIDENCE_TEXT
 
 LOW_HANGING_FRUIT_GROUPING_TEXT = (
@@ -376,17 +383,18 @@ def recorded_outside_interviews(findings) -> bool:
 
 
 def discovery_not_evidence_text(findings, lead_reviewed: bool = False,
-                                recommended: bool = False) -> str:
+                                recommended: bool = False, authored: bool = False) -> str:
     """The discovery boundary sentence that is true of ``findings``. A pure function of them.
 
     Phase 226: ``lead_reviewed`` is passed by the internal assessment, which shows Lead reviews.
     Phase 227: ``recommended`` is passed when an eligible observation has the bounded
     recommendation. The Final Report passes it only then, so every other report is unchanged.
+    Phase 228: ``authored`` too when such a recommendation is in a consultant's own words.
     """
     text = (DISCOVERY_NOT_EVIDENCE_WIDER_TEXT if recorded_outside_interviews(findings)
             else DISCOVERY_NOT_EVIDENCE_TEXT)
     if recommended:
-        return text.replace(_NO_STANDING_TAIL, RECOMMENDED_TAIL)
+        return text.replace(_NO_STANDING_TAIL, AUTHORED_TAIL if authored else RECOMMENDED_TAIL)
     return text.replace(_NO_STANDING_TAIL, LEAD_REVIEWED_TAIL) if lead_reviewed else text
 
 

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { Basis, Coverage, EvidenceFindingCard, Pill, Section, Trace, type MaterialKind } from "@/components/assessment-view";
 import type { FinalReport, ReportSectionKey } from "@/lib/api";
-import { fromLeadReviewedObservation, LEVEL_LABELS } from "@/lib/labels";
+import { consultantAuthored, fromLeadReviewedObservation, LEVEL_LABELS } from "@/lib/labels";
 
 const SECTION_KIND: Record<ReportSectionKey, MaterialKind> = {
   executive_overview: "report",
@@ -70,7 +70,7 @@ function Discovery({ r }: { r: FinalReport }) {
       <p className="mb-4 text-sm text-ink-muted">
         {s.findings.some((f) => !f.trace.session_id) ? "Recorded during interviews or other consulting work." : "Recorded during interviews."}{" "}
         {r.recommendations.recommendations.some(fromLeadReviewedObservation)
-          ? "Not reviewed evidence. Only an observation the Lead approved at medium or high reliability can support the bounded recommendation, and it remains an observation, not evidence."
+          ? "Not reviewed evidence. Only an observation the Lead approved at medium or high reliability can support a recommendation, and it remains an observation, not evidence."
           : "Not reviewed evidence — no review status, reliability rating, or recommendation eligibility."}
       </p>
       {s.coverage ? <Coverage c={s.coverage} /> : (
@@ -172,6 +172,7 @@ function Recommendations({ r }: { r: FinalReport }) {
           <p className="mt-2 text-sm text-ink-muted">
             Internal only · requires human review · for finding {rec.finding_id}
             {fromLeadReviewedObservation(rec) && " · a Lead-reviewed consultant observation, not evidence"}
+            {consultantAuthored(rec) ? " · in a consultant’s own words" : " · fixed bounded wording"}
           </p>
         </li>
       ))}

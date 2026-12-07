@@ -1515,6 +1515,65 @@ def _refuse_bulk_observation_lead_review_change(state):
         raise PermissionError("observation_lead_reviews rows are immutable: no update or delete.")
 
 
+#: Phase 228: what a consultant-authored recommendation revision rests on, and what it does.
+RECOMMENDATION_SUBJECT_KINDS = ("evidence", "observation")
+RECOMMENDATION_REVISION_ACTIONS = ("author", "withdraw")
+
+
+class ConsultantRecommendationRevision(Base, GovernanceMixin, AuditMixin):
+    """A consultant's own recommendation for one eligible finding, or its withdrawal. Insert-only.
+
+    Phase 228. The finding is named by its stable subject: the evidence it cites or the observation
+    it quotes. ``supporting_statement`` and ``support_provenance`` are what the consultant wrote
+    against; a revision applies only while the finding still has exactly that support.
+    """
+
+    __tablename__ = "consultant_recommendation_revisions"
+    __table_args__ = (
+        CheckConstraint("subject_kind IN ('evidence', 'observation')",
+                        name="ck_consultant_recommendation_revisions_kind"),
+        CheckConstraint("(action = 'author' AND recommendation_text IS NOT NULL) OR "
+                        "(action = 'withdraw' AND recommendation_text IS NULL)",
+                        name="ck_consultant_recommendation_revisions_action"),
+        CheckConstraint("revision_number >= 1",
+                        name="ck_consultant_recommendation_revisions_number"),
+        UniqueConstraint("engagement_id", "subject_kind", "subject_id", "revision_number",
+                         name="uq_consultant_recommendation_revisions_number"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: crr_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    engagement_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    subject_kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    subject_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    # 1, 2, 3 per subject in the engagement. The highest is current; the unique key means two
+    # consultants acting at once cannot both become current.
+    revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    # The consultant's words, exactly as submitted. Null for a withdrawal.
+    recommendation_text: Mapped[Optional[str]] = mapped_column(Text)
+    # The finding statement the consultant was shown, exactly, and the review provenance behind it.
+    supporting_statement: Mapped[str] = mapped_column(Text, nullable=False)
+    support_provenance: Mapped[dict] = mapped_column(JSON, nullable=False)
+    author_consultant_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+
+
+def _refuse_consultant_recommendation_change(mapper, connection, target):
+    raise PermissionError("consultant_recommendation_revisions rows are immutable: no update or delete.")
+
+
+event.listen(ConsultantRecommendationRevision, "before_update", _refuse_consultant_recommendation_change)
+event.listen(ConsultantRecommendationRevision, "before_delete", _refuse_consultant_recommendation_change)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _refuse_bulk_consultant_recommendation_change(state):
+    if (state.is_update or state.is_delete) and any(
+            m.class_ is ConsultantRecommendationRevision for m in state.all_mappers):
+        raise PermissionError("consultant_recommendation_revisions rows are immutable: no update or delete.")
+
+
 # Convenience list of all model classes (used by tooling/validation).
 ALL_MODELS = [
     Client,
@@ -1555,4 +1614,5 @@ ALL_MODELS = [
     ObservationEvidenceLink,
     ObservationTaskOrigin,
     ObservationLeadReview,
+    ConsultantRecommendationRevision,
 ]

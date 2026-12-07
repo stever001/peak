@@ -66,14 +66,15 @@ def final_report_content(report) -> dict:
 
     Phase 227: a recommendation's observation provenance fields are left out when empty, so an
     evidence-backed recommendation, and every version stored before them, keep their exact content.
+    Phase 228: so are its authorship fields, so a recommendation in the bounded wording does too.
     """
-    from peak.reports.internal_assessment import OBSERVATION_PROVENANCE_FIELDS
+    from peak.reports.internal_assessment import OPTIONAL_RECOMMENDATION_FIELDS
 
     content = dataclasses.asdict(report)
     for name in _DRAFT_STATE_FIELDS:
         content.pop(name, None)
     for rec in (content.get("recommendations") or {}).get("recommendations") or []:
-        for name in OBSERVATION_PROVENANCE_FIELDS:
+        for name in OPTIONAL_RECOMMENDATION_FIELDS:
             if not rec.get(name):
                 rec.pop(name, None)
     return content
@@ -128,7 +129,7 @@ def content_hash(canonical: str) -> str:
 def _source_references(report) -> dict:
     """Which composer produced the content, and the working-state records it referenced."""
     evidence, sources, reviews, observations, sessions, answers = (set() for _ in range(6))
-    lead_reviews = set()
+    lead_reviews, revisions = set(), set()
     for f in report.evidence_findings.findings:
         evidence.add(f.evidence_id)
         sources.update(f.source_reference_ids)
@@ -139,6 +140,8 @@ def _source_references(report) -> dict:
         reviews.update(r.supporting_review_ids)
         observations.update(r.supporting_observation_ids)
         lead_reviews.update(r.supporting_lead_review_ids)
+        if r.authored_revision_id:
+            revisions.add(r.authored_revision_id)
     for f in report.discovery_summary.findings:
         for value, bucket in ((f.trace.observation_id, observations),
                               (f.trace.session_id, sessions), (f.trace.answer_id, answers)):
@@ -146,6 +149,9 @@ def _source_references(report) -> dict:
                 bucket.add(value)
     # Phase 227: named only when a recommendation rests on a Lead-reviewed observation.
     extra = {"lead_review_ids": sorted(lead_reviews)} if lead_reviews else {}
+    # Phase 228: named only when a recommendation is in a consultant's own words.
+    if revisions:
+        extra["recommendation_revision_ids"] = sorted(revisions)
     return {
         **extra,
         "composer": COMPOSER,
