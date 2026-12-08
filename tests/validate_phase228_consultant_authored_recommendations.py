@@ -123,8 +123,8 @@ def schema_checks(tmp):
     check("the migration writes no data", "insert" not in body and "execute(" not in body)
     check("no eligibility state is stored",
           not any("eligib" in c for c in m.Base.metadata.tables[TABLE].columns.keys()))
-    check("the production verifier pin stays at 026 until 027 is applied in production",
-          'EXPECTED_ALEMBIC_HEAD = "026_observation_lead_reviews"'
+    check("the production verifier pin is 027, moved only after 027 was applied to production",
+          f'EXPECTED_ALEMBIC_HEAD = "{REVISION}"'
           in read("tools/production_mysql_collation_verify.py"))
     actions = [(t, a) for (t, a) in allowlist.WORKSPACE_WRITE_COLUMNS if t == TABLE]
     check("one create action, with exactly the revision's columns",

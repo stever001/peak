@@ -4,7 +4,7 @@
 Proves:
 
 1. **Schema.** One additive migration (026) creating exactly ``observation_lead_reviews``; append-only
-   in the model, the allowlist and the persistence policy; the production verifier pin is 026.
+   in the model, the allowlist and the persistence policy; the production verifier pin is 026 or later.
 2. **The rule.** Eligibility of a discovery-derived finding is a fixed function of the current Lead
    review: it needs one, it must approve, its reliability must be medium or high, and it must have
    approved the statement exactly as it stands. A review of another observation or engagement never
@@ -43,7 +43,7 @@ for p in (REPO_ROOT, TESTS):
 
 import validate_phase220_guided_evidence_capture as p220  # noqa: E402  (shared fixtures)
 import validate_phase223_phase_work_record as p223  # noqa: E402  (shared fixtures)
-from _schema_history import head_descends_from  # noqa: E402
+from _schema_history import head_descends_from, verifier_head_at_or_after  # noqa: E402
 
 REVISION = "026_observation_lead_reviews"
 TABLE = "observation_lead_reviews"
@@ -120,9 +120,9 @@ def schema_checks(tmp):
     body = read(f"alembic/versions/{REVISION}.py").split('"""', 2)[2].lower()
     check("the migration writes no data", "insert" not in body and "bulk_insert" not in body
           and "execute(" not in body)
-    check("the production verifier pin is 026, moved only after 026 was applied to production",
-          'EXPECTED_ALEMBIC_HEAD = "026_observation_lead_reviews"'
-          in read("tools/production_mysql_collation_verify.py"))
+    check("the production verifier pin is 026 or a later applied head (it moved to 027 in Phase 228)",
+          verifier_head_at_or_after(REPO_ROOT, read("tools/production_mysql_collation_verify.py"),
+                                    REVISION))
     actions = [(t, a) for (t, a) in allowlist.WORKSPACE_WRITE_COLUMNS if t == TABLE]
     check("one create action with exactly the review's columns",
           actions == [(TABLE, "create_observation_lead_review")]
