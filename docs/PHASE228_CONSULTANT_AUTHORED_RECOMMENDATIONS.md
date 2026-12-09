@@ -2,9 +2,9 @@
 
 Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `7a0a624`.
 
-**Status: implemented in the repository; not deployed.** Production stays on Phase 227 (`19f313e`,
-head `026`). Migration `027_consultant_recommendation_revisions` is not applied; the verifier pin
-stays at `026`.
+**Status: CLOSED in production (2026-12-09)**, with operational acceptance deferred (see *Production
+cutover and closure*). Implementation `65b2c96`; migration `027_consultant_recommendation_revisions`
+applied 2026-12-08; verifier pin `e7c26ad` (027); Render API live at `e7c26ad`.
 
 ## Purpose
 
@@ -141,7 +141,7 @@ nothing, observation, reviews and readiness unchanged, evidence path accepted an
 Phases 224, 225 and 227 accept migration 027; Phase 42 classifies `subject_kind` and `action` as
 closed vocabularies (451 governed columns in the model).
 
-## Production sequencing (proposed, not performed)
+## Production sequencing (performed 2026-12-08/09; record below)
 
 1. Read-only preflight: head 026, 39 base tables, verifier at 026 from a `7a0a624` worktree, Phase 50
    gate, the 30-table/133-row snapshot (Phase 227 snapshot as reference), workflow and Lead-review
@@ -155,3 +155,102 @@ closed vocabularies (451 governed columns in the model).
    logged out; preservation unchanged; Phase 50 PASS.
 
 No synthetic recommendation is created for acceptance.
+
+## Production cutover and closure (2026-12-08/09)
+
+**Status: complete. Phase 228 is CLOSED in production**, with operational acceptance deferred (below).
+No recommendation, observation or Lead review was created in production; no synthetic data.
+
+**Preflight (read-only, 2026-12-08T00:50Z).** The repository was clean at `65b2c96`, with HEAD equal to
+`origin/main`. As the read-only account:
+- head `026_observation_lead_reviews`, 39 base tables;
+- verifier at 026, run from a `7a0a624` worktree: `verified_safe_no_remediation_required`, 441/441
+  governed columns deterministic, 11/11 idempotency boundaries safe, 0 at risk, no warnings;
+- the seven Phase 217–222 tables and `observation_lead_reviews` all 0 rows;
+- the 30-table/133-row baseline: counts, checksums and creation times identical to the Phase 227
+  preservation snapshot.
+
+As the runtime account, grants identical to the Phase 227 closure and the Phase 50 gate PASS.
+`/healthz` returned 200, logged-out `POST /engagements/nonexistent/recommendations` returned 404, and
+the Vercel production deployment of `65b2c96` was `success`.
+
+**Migration (2026-12-08T00:51Z).** `026_observation_lead_reviews` → `027_consultant_recommendation_revisions`,
+applied with the migration credential (`peak_prod_migrate`) under the production guard. The runtime
+credential was not used. Afterwards, read-only:
+- head `027`, 40 base tables;
+- `consultant_recommendation_revisions`: InnoDB, 0 rows; identifier columns `utf8mb4_bin`, the two
+  closed-vocabulary columns (`subject_kind`, `action`) at the governed default collation; primary key,
+  `uq_consultant_recommendation_revisions_number`, 8 indexes, the 3 checks; no trigger, no foreign key;
+- every existing table identical to the preflight snapshot except `alembic_version`, which the migration
+  updates.
+
+**Grants.** Unchanged, and none names the new table. The schema-wide SELECT and INSERT cover it. The
+runtime role holds no UPDATE or DELETE on it, and no ALL PRIVILEGES or GRANT OPTION. Phase 50 gate PASS
+(required present, no excess, no global).
+
+**Verifier pin.** `e7c26ad` moves `EXPECTED_ALEMBIC_HEAD` to `027_consultant_recommendation_revisions`.
+The Phase 226 harness now accepts 026 or a later applied head, and the Phase 228 harness expects 027.
+The verifier at 027 was run twice with identical output: `verified_safe_no_remediation_required`, 40 base
+tables, head matches, 451/451 governed columns deterministic, 11/11 idempotency boundaries safe, 0 at
+risk, no warnings. Full `make validate` exit 0 (103 harnesses) on `e7c26ad` before the push.
+
+**Release (as read from Render by the operator).**
+- Render API `peak-consultant-api`, deploy `dep-dccdarnlot8c73cgtttg` of
+  `e7c26adc16a15e81c83d763132e16cb905a6ff1f` (contains `65b2c96`), manual API trigger, replacing
+  `dep-dcb49onlk1mc73c9dmbg` (`19f313e`). Render checked out that exact SHA, with the build cache kept.
+- Started 2026-12-09T04:13:34Z, finished 04:14:31Z, status **Live**. Auto-Deploy off.
+- Logs through 2026-12-09T04:36:05Z: 0 errors, 0 warnings, 0 critical events. No Render configuration
+  or environment change.
+
+**Post-deploy checks (read-only, 2026-12-09T04:37Z).**
+- `/healthz` 200 on three consecutive requests.
+- Logged-out `POST /engagements/nonexistent/recommendations` **401** (404 before the deploy).
+- Logged out, the Lead-review routes (GET and POST) return 401. So do the assessment, Final Report,
+  package list, release package and DOCX, engagement list and detail, and `/auth/me`. An unknown route
+  returns 404.
+- The Vercel production deployment of `e7c26ad` is `success`.
+- Head `027`, 40 base tables. Every pre-existing table matches the preflight snapshot in count, checksum,
+  creation time, engine and collation, apart from the expected `alembic_version` change. The 30-table
+  baseline is still at 133 rows, with counts, checksums and creation times identical to the Phase 227
+  snapshot.
+- The seven Phase 217–222 tables, `observation_lead_reviews` and `consultant_recommendation_revisions`
+  all have 0 rows.
+- Grants are identical to the preflight; Phase 50 gate PASS; the verifier result is as at the pin.
+
+**Operational snapshots.** These are kept outside Git in the owner-only directory `~/.peak/ops-snapshots/`
+(directory 700, files 600). Each file records per-table count, `CHECKSUM TABLE`, creation time, engine
+and collation, plus the head and runtime grants (the 227 file holds counts, checksums and creation times
+only). The table-data digest is the SHA-256 of `{table: {count, checksum}}` as sorted-key JSON.
+
+| File | File SHA-256 | Table-data digest |
+|---|---|---|
+| `prod_snapshot_227_preservation.json` (Phase 227 preflight, 30 tables) | `3d8d8fc5e4880277f4cf0f0eef869ed16194a0135dedf23e1270f5d0dfc3f6f7` | `ad7b716bd2b7aff03130be6252d873709c39b8aee0e4bb063bc8b2138a7e1d3e` |
+| `prod_snapshot_228_preflight.json` (2026-12-08T00:50Z, 39 tables) | `f2ab91604c0378802fac73a8ccc9c767f36338214bec9664859e504d306a425a` | `f32a7fea983da8d8c505db5ce58be87c3a4a49a1ad5796bad7e2c16b6e42c8ae` |
+| `prod_snapshot_228_postdeploy.json` (2026-12-09T04:37Z, 40 tables) | `ee30369a02d7c337182070c084a3ccceee2a0052bbb83d8cd51c028618e79f5a` | `a428fef2747dd9e55bd2dbed728d15f338188f8c799928b33d5ed3c225957fc9` |
+
+The Phase 227 hand-off quoted `ad7b716b…` as that snapshot's digest. That is its table-data digest, not
+the file's SHA-256 (`3d8d8fc5…`), and it matches on recomputation.
+
+**Deferred operational acceptance.** This is not unfinished implementation. All behaviour is built and
+validated offline (`make validate-phase228`, 79 checks). What remains is to observe it on legitimate
+engagement work. Production has no eligible finding today: no Lead review exists, and no evidence finding
+is eligible. When real work produces one, confirm that:
+- a consultant can author a recommendation against an eligible finding;
+- authorship, timestamp and supporting provenance are persisted;
+- the authored wording replaces the bounded fallback;
+- revisions keep the earlier records, and withdrawal restores the bounded wording;
+- a changed supporting statement or Lead review takes the text out of use;
+- an ineligible finding cannot receive a recommendation;
+- the assessment, Final Report and DOCX agree;
+- changed report content makes the existing package stale;
+- stored packages stay unchanged;
+- a new package needs the established Lead and Final Approver approvals.
+
+**Limitations.**
+- The evidence-backed write path was tested with a substituted assessment, because the consultant
+  workspace cannot yet create eligible evidence end to end. It therefore also needs operational
+  confirmation.
+- R2 objects and Render or Vercel environment settings were not inspected directly. No change was made
+  to them, artifact tables are unchanged by count and checksum, and the operator reports no Render
+  change.
+- Render deploy details are as read by the operator.
