@@ -120,9 +120,8 @@ def schema_checks(tmp):
           m.WORK_ORIGINS == ("peak_method", "consultant", "si_suggested")
           and not any(re.search(r"eligib|current|valid", c) for c in m.RoadmapItem.__table__.c.keys())
           and not any("roadmap" in t and "recommend" in t for t in m.Base.metadata.tables))
-    check("the production verifier pin stays at 027 until 028 is applied in production",
-          'EXPECTED_ALEMBIC_HEAD = "027_consultant_recommendation_revisions"'
-          in read("tools/production_mysql_collation_verify.py"))
+    check("the production verifier pin is 028, moved only after 028 was applied to production",
+          f'EXPECTED_ALEMBIC_HEAD = "{REVISION}"' in read("tools/production_mysql_collation_verify.py"))
 
 
 # --------------------------------------------------------------------------- 2-6. in the app

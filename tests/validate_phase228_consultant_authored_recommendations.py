@@ -123,9 +123,11 @@ def schema_checks(tmp):
     check("the migration writes no data", "insert" not in body and "execute(" not in body)
     check("no eligibility state is stored",
           not any("eligib" in c for c in m.Base.metadata.tables[TABLE].columns.keys()))
-    check("the production verifier pin is 027, moved only after 027 was applied to production",
-          f'EXPECTED_ALEMBIC_HEAD = "{REVISION}"'
-          in read("tools/production_mysql_collation_verify.py"))
+    from _schema_history import verifier_head_at_or_after
+
+    check("the production verifier pin is 027 or a later applied head (it moved to 028 in Phase 229)",
+          verifier_head_at_or_after(REPO_ROOT, read("tools/production_mysql_collation_verify.py"),
+                                    REVISION))
     actions = [(t, a) for (t, a) in allowlist.WORKSPACE_WRITE_COLUMNS if t == TABLE]
     check("one create action, with exactly the revision's columns",
           actions == [(TABLE, "create_consultant_recommendation_revision")]
