@@ -2,9 +2,9 @@
 
 Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `a388d1c`.
 
-**Status: implemented in the repository; not deployed.** Production stays on Phase 228 (`e7c26ad`,
-head `027`). Migration `028_roadmap_item_recommendation_source` is not applied; the verifier pin
-stays at `027`.
+**Status: CLOSED in production (2026-12-10)**, with operational acceptance deferred (see *Production
+cutover and closure*). Implementation `a908174`; migration `028_roadmap_item_recommendation_source`
+applied 2026-12-10; verifier pin `3502757` (028); Render API live at `3502757`.
 
 ## Purpose
 
@@ -233,7 +233,7 @@ The neutral wording for the Phase 228 snapshot location in `IMPLEMENTATION_PLAN.
 `PHASE_INDEX.md` restores the existing Phase 47–84 documentation rule (no credential-directory path
 in those documents). That rule was broken by the Phase 228 closure commit `a388d1c`.
 
-## Production sequencing (proposed, not performed)
+## Production sequencing (performed 2026-12-10; record below)
 
 1. Read-only preflight: head `027`, 40 base tables, verifier at 027 from an `a388d1c` worktree,
    Phase 50 gate. Compare every table with the Phase 228 post-deploy snapshot (file SHA-256
@@ -250,3 +250,119 @@ in those documents). That rule was broken by the Phase 228 closure commit `a388d
    Phase 50 PASS.
 
 No synthetic roadmap item or recommendation is created for acceptance.
+
+## Production cutover and closure (2026-12-10)
+
+**Status: complete. Phase 229 is CLOSED in production**, with operational acceptance deferred (below).
+No roadmap item, recommendation, observation or review was created in production; no synthetic data.
+
+**Preflight (read-only, 2026-12-10T06:06Z).** The repository was clean at `a908174`, with HEAD equal to
+`origin/main`. As the read-only account:
+- head `027_consultant_recommendation_revisions`, 40 base tables;
+- verifier at 027, run from an `a388d1c` worktree: `verified_safe_no_remediation_required`, 451/451
+  governed columns deterministic, 11/11 idempotency boundaries safe, 0 at risk, no warnings;
+- all 40 tables identical in count, checksum, creation time, engine and collation to the Phase 228
+  post-deploy snapshot (file SHA-256 `ee30369a…f5a`, table-data digest `a428fef2…bef9`, both
+  recomputed).
+
+As the runtime account, grants were identical to the Phase 228 record and the Phase 50 gate passed.
+`/healthz` returned 200. Logged out, the roadmap, recommendation, assessment and phase routes
+returned 401. The Vercel production deployment of `a908174` was `success`.
+
+**Migration (2026-12-10T06:07Z).** `027_consultant_recommendation_revisions` →
+`028_roadmap_item_recommendation_source`, applied with the migration credential (`peak_prod_migrate`)
+under the production guard. The runtime credential was not used. Afterwards, read-only:
+- head `028`, still 40 base tables, no new table;
+- `roadmap_items.source_recommendation_revision_id`: `varchar(64)`, nullable, `utf8mb4_bin`, no
+  default, as the migration defines it; index `ix_roadmap_items_source_recommendation_revision_id`
+  (non-unique, that one column);
+- every other table identical to the preflight snapshot except `alembic_version`, which the
+  migration updates.
+
+**The altered table.** `roadmap_items` had 0 rows before and after, so no existing value could change
+and no row carries a source.
+- All 28 existing column definitions are unchanged, and the digest of their row values is identical.
+- The 9 existing indexes are intact.
+- The primary key, `uq_roadmap_items_supersedes` and the three checks (`ck_roadmap_items_origin`,
+  `_sequence`, `_status`, with identical clauses) are intact. There is no trigger.
+- Its checksum stays 0 (empty table). Its `CREATE_TIME` moved from 2026-10-23 21:36:46 to
+  2026-12-10 06:07:09: MySQL rebuilt the table for the `ALTER TABLE`. That is the expected effect of
+  this migration, and the value has not changed since.
+
+**Grants and immutability.** The grants are unchanged, with no new UPDATE or DELETE and no ALL
+PRIVILEGES or GRANT OPTION. Phase 50 gate PASS. The schema-wide INSERT covers the new column when an
+item is created.
+
+The existing table-level UPDATE on `roadmap_items`, kept for the decision and supersede actions,
+**technically covers the new column as well**. The source reference is fixed by the application, not
+by a database privilege: the controlled-write allowlist lets only the create action write it, and the
+decision and supersede actions cannot.
+
+**Verifier pin.** `3502757` moves `EXPECTED_ALEMBIC_HEAD` to `028_roadmap_item_recommendation_source`.
+The Phase 228 harness now accepts 027 or a later applied head, and the Phase 229 harness expects 028.
+The verifier at 028 was run twice with identical output: `verified_safe_no_remediation_required`,
+40 base tables, head matches, 452/452 governed columns deterministic, 11/11 idempotency boundaries
+safe, 0 at risk, no warnings. Full `make validate` exit 0 (104 harnesses) after the local pin commit
+and before the push.
+
+**Release (as read from Render by the operator).**
+- Render API `peak-consultant-api`, deploy `dep-dcd47im8bjmc73b8hn6g` of
+  `35027576fc82c88cd89613880e078c416a6f9c1c` (contains `a908174`), manual API trigger, replacing
+  `dep-dccdarnlot8c73cgtttg` (`e7c26ad`). The build cache was kept.
+- Instance `srv-dan03c3tqb8s73a39tgg-7v2q9`. Started 2026-12-10T06:16:42Z, finished 06:17:35Z,
+  status **Live**. Auto-Deploy off.
+- Startup was normal (Uvicorn on port 10000). Logs through 2026-12-10T06:22:41Z show 0 errors,
+  0 warnings and 0 critical events. No Render configuration or environment change.
+- Phase 229 extends existing routes, so no 404-to-401 transition was expected. The exact deployed SHA
+  is what establishes the deployment.
+
+**Post-deploy checks (read-only, 2026-12-10T06:42–06:45Z).**
+- `/healthz` 200 on three consecutive requests.
+- Logged out, these return 401:
+  - the roadmap read, create, decision and revision routes;
+  - phase list, creation and detail;
+  - the recommendation write and the Lead review;
+  - the assessment, Final Report, package list, release package and DOCX;
+  - the engagement list and detail, and `/auth/me`.
+- An unknown route returns 404. The Vercel production deployment of `35027576` is `success`.
+- Head `028`, 40 base tables. Every table other than `roadmap_items` and `alembic_version` matches the
+  preflight snapshot, and all 40 match the capture taken right after the migration.
+- The 30-table baseline is still at 133 rows, with counts and checksums identical to the Phase 227
+  snapshot. The only creation-time difference across all tables is the `roadmap_items` rebuild above.
+- The seven Phase 217–222 tables (including `roadmap_items`), `observation_lead_reviews` and
+  `consultant_recommendation_revisions` all have 0 rows.
+- Grants are identical to the preflight. Phase 50 PASS. The verifier result is as at the pin.
+
+**Operational snapshots.** These are kept outside Git, in the operator's private snapshot directory
+(directory 700, files 600). Each holds per-table count, `CHECKSUM TABLE`, creation time, engine and
+collation; the head and the runtime grants; and the `roadmap_items` column, index and constraint
+definitions with a digest of its row values. The table-data digest is the SHA-256 of
+`{table: {count, checksum}}` as sorted-key JSON.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_229_preflight.json` (head 027, 40 tables) | 2026-12-10T06:06:34Z | `369c841632472d24b4b54a8451920955d25d54954984067e94146f4a660cc8e2` | `a428fef2747dd9e55bd2dbed728d15f338188f8c799928b33d5ed3c225957fc9` |
+| `prod_snapshot_229_postdeploy.json` (head 028, 40 tables) | 2026-12-10T06:44:49Z | `f903a57971966e6c76c7f2409c693d8add47785aa4934902e83b8886a2e49823` | `1c70d2fc6750cfa5cee1ec19295f28f69868b4536805b645e2454fe91232bef1` |
+
+**Deferred operational acceptance.** This is not unfinished implementation. The behaviour is built
+and validated offline (`make validate-phase229`). Production has no consultant-authored
+recommendation and no roadmap item, so there is nothing to observe yet. When legitimate engagement
+work produces one, confirm that:
+- a current consultant-authored recommendation can support a proposed roadmap item;
+- the exact recommendation revision is kept;
+- an identical replay creates no duplicate, while deliberately different proposals remain possible;
+- a stale recommendation cannot support acceptance or new phase creation;
+- a consultant can revise a stale proposal against the recommendation now in use;
+- historical provenance stays resolvable;
+- previously authorized phases are unchanged;
+- a proposal authorizes no work and creates no tasks;
+- Final Report content, its hashes, packages, approvals and releases are unaffected.
+
+**Limitations.**
+- The evidence-backed recommendation path was exercised offline with a substituted assessment,
+  because the consultant workspace cannot yet create eligible evidence end to end.
+- The SQLite harness demonstrates the replay rule. It does not demonstrate MySQL row-lock
+  serialization under concurrent Phase 229 requests, which has not been shown empirically.
+- R2 objects and Render or Vercel environment settings were not inspected directly. No change was
+  made to them, and the operator reports no Render change. Render details are as read by the
+  operator.
