@@ -13,6 +13,7 @@ import type {
   LinkedEvidence,
   LowHangingFruitCandidate,
   ObservationOrigin,
+  LinkedRoadmapItem,
   RecommendationRevision,
 } from "@/lib/api";
 import { BASIS_LABELS, consultantAuthored, fromLeadReviewedObservation, LEVEL_LABELS } from "@/lib/labels";
@@ -260,7 +261,7 @@ export function Coverage({ c }: { c: InterviewCoverage }) {
  * The internal assessment: discovery material and evidence-backed material side by side, each
  * under its own label. It is a working document, not a client deliverable and not a final report.
  */
-export function AssessmentView({ a, engagementId, evidence, origins, history }: {
+export function AssessmentView({ a, engagementId, evidence, origins, history, roadmap }: {
   a: InternalAssessment;
   engagementId: string;
   /** Phase 221: shown beside discovery findings; never part of the assessment or its logic. */
@@ -269,6 +270,8 @@ export function AssessmentView({ a, engagementId, evidence, origins, history }: 
   origins?: Record<string, ObservationOrigin>;
   /** Phase 228: each finding's consultant recommendation revisions, keyed "kind:subject". */
   history?: Record<string, RecommendationRevision[]>;
+  /** Phase 229: roadmap items proposed from each recommendation revision, beside the assessment. */
+  roadmap?: Record<string, LinkedRoadmapItem[]>;
 }) {
   const d = a.discovery;
   const supports = new Map((a.recommendation_supports ?? []).map((s) => [s.recommendation_id, s]));
@@ -355,7 +358,10 @@ export function AssessmentView({ a, engagementId, evidence, origins, history }: 
         {a.recommendations.length > 0 ? (
           <ul className="space-y-3">
             {a.recommendations.map((r) => (
-              <li key={r.recommendation_id} className="rounded-peak border border-line bg-surface p-4">
+              <li key={r.recommendation_id} className="scroll-mt-6 rounded-peak border border-line bg-surface p-4"
+                  id={supports.get(r.recommendation_id)
+                    ? `rec-${supports.get(r.recommendation_id)!.subject_kind}-${supports.get(r.recommendation_id)!.subject_id}`
+                    : undefined}>
                 <div className="mb-2">
                   <Pill tone={consultantAuthored(r) ? "bg-highlight" : "bg-line"}>
                     {consultantAuthored(r) ? "Consultant-authored" : "Fixed bounded wording"}
@@ -370,7 +376,8 @@ export function AssessmentView({ a, engagementId, evidence, origins, history }: 
                   const s = supports.get(r.recommendation_id)!;
                   return (
                     <ConsultantRecommendation engagementId={engagementId} rec={r} support={s}
-                                              history={history?.[`${s.subject_kind}:${s.subject_id}`] ?? []} />
+                                              history={history?.[`${s.subject_kind}:${s.subject_id}`] ?? []}
+                                              roadmap={roadmap} />
                   );
                 })()}
               </li>

@@ -4612,10 +4612,31 @@ Recommendation; CLOSED in production (2026-12-09). Implementation `65b2c96`; bas
     tables are identical to the preflight snapshot.
   - Verifier pin `e7c26ad` at 027: 451/451 and 11/11. Phase 50 PASS; grants unchanged.
   - Manual Render API deploy `dep-dccdarnlot8c73cgtttg` of `e7c26ad` (2026-12-09). The recommendation
-    POST returns 401 logged out; preservation is confirmed. Snapshots are in `~/.peak/ops-snapshots/`.
+    POST returns 401 logged out; preservation is confirmed. Snapshots are kept in the operator's private snapshot directory, outside Git.
 - [ ] Operational acceptance, deferred until legitimate engagement work produces an eligible finding.
   This includes the evidence-backed path, which was tested offline only through a substituted
   assessment. No synthetic data.
+
+### Phase 229 — Recommendation-to-roadmap integration
+
+Recommendation; implemented in the repository, not deployed. Baseline `a388d1c`. Record:
+[`PHASE229_RECOMMENDATION_ROADMAP_INTEGRATION.md`](PHASE229_RECOMMENDATION_ROADMAP_INTEGRATION.md).
+
+- [x] Established the gap: nothing recorded which consulting work was proposed for which
+  recommendation, and a recommendation's id is positional and its wording changes.
+- [x] Migration `028_roadmap_item_recommendation_source`: one nullable governed column on
+  `roadmap_items`, written only at creation; no new table, origin value or stored eligibility; no
+  grant change. The verifier pin stays at 027.
+- [x] Any signed-in consultant may propose work from a consultant-authored recommendation the
+  assessment uses now (evidence or Lead-reviewed observation) through the existing roadmap create
+  route; bounded wording, missing, cross-engagement, withdrawn, superseded, ineligible and changed
+  sources refused; the same proposal sent again writes nothing.
+- [x] Source validity derived on every read; an item with an outdated source keeps it, cannot be
+  accepted or become a phase until a deliberate revision names the recommendation in use; existing
+  phases and reports unchanged.
+- [x] `tests/validate_phase229_recommendation_roadmap_integration.py` in `make validate`.
+- [ ] Production cutover, not performed: apply 028 under the migration credential, move the verifier
+  pin, then a manual Render API deploy. No synthetic data.
 
 **Still to do:**
 

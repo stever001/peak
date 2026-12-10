@@ -65,6 +65,21 @@ export async function createRoadmapItem(
   return { success: "Added to the roadmap as proposed work." };
 }
 
+/**
+ * Phase 229: propose consulting work for one consultant recommendation in current use. The API checks the
+ * recommendation is still the one in use and refuses a stale one; the framing is the consultant's own.
+ */
+export async function proposeRoadmapItem(
+  engagementId: string, revisionId: string, _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  const res = await send(`/engagements/${encodeURIComponent(engagementId)}/roadmap-items`,
+                         { ...roadmapItemPayload(fields(formData)), source_recommendation_revision_id: revisionId });
+  if (!res.ok) return refusal(res);
+  refreshEngagement(engagementId);
+  revalidatePath(`/engagements/${engagementId}/assessment`);
+  return { success: "Added to the roadmap as proposed work. Nothing is accepted or authorized." };
+}
+
 export async function decideRoadmapItem(
   engagementId: string, itemId: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
@@ -79,10 +94,14 @@ export async function decideRoadmapItem(
 export async function reviseRoadmapItem(
   engagementId: string, itemId: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
-  const res = await send(`/roadmap-items/${encodeURIComponent(itemId)}/revision`,
-                         roadmapItemPayload(fields(formData)));
+  // Phase 229: a deliberate reassessment may base the revision on the recommendation now in use.
+  const rebind = text(formData, "source_recommendation_revision_id");
+  const res = await send(`/roadmap-items/${encodeURIComponent(itemId)}/revision`, {
+    ...roadmapItemPayload(fields(formData)), ...(rebind ? { source_recommendation_revision_id: rebind } : {}),
+  });
   if (!res.ok) return refusal(res);
   refreshEngagement(engagementId);
+  if (rebind) revalidatePath(`/engagements/${engagementId}/assessment`);
   return { success: "Revision saved; the earlier version is kept." };
 }
 

@@ -13,13 +13,15 @@ type FormAction = (prev: FormState, formData: FormData) => Promise<FormState>;
 const SECONDARY = "inline-flex min-h-touch items-center justify-center rounded-peak border border-ink bg-surface px-6 font-medium";
 
 /** Roadmap item framing: add new proposed work, or revise a proposed / deferred item. */
-export function RoadmapItemForm({ action, item, observations = [], submitLabel }: {
+export function RoadmapItemForm({ action, item, observations = [], submitLabel, rebindRevisionId }: {
   action: FormAction;
   /** Revising: the item whose wording is the starting point. */
   item?: RoadmapItem;
   /** Discovery observations the new item may rest on (optional for a consultant item). */
   observations?: Observation[];
   submitLabel: string;
+  /** Phase 229: the recommendation now in use, which a revision of an outdated item may be based on. */
+  rebindRevisionId?: string | null;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const id = (name: string) => `${item?.id ?? "new"}-${name}`;
@@ -55,6 +57,15 @@ export function RoadmapItemForm({ action, item, observations = [], submitLabel }
             ))}
           </ul>
         </fieldset>
+      )}
+      {rebindRevisionId && (
+        <label className="flex min-h-touch cursor-pointer items-start gap-3 rounded-peak border border-line px-4 py-3">
+          <input type="checkbox" name="source_recommendation_revision_id" value={rebindRevisionId}
+                 className="mt-1 size-5 shrink-0" />
+          <span className="min-w-0 break-words">
+            Base this revision on the recommendation now in use. I have reassessed the work against its current wording.
+          </span>
+        </label>
       )}
       <FormMessage state={state} />
       <button type="submit" disabled={pending} className="peak-button w-full sm:w-auto">

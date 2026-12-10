@@ -445,6 +445,27 @@ export type AssessmentResponse = {
   observation_origins?: Record<string, ObservationOrigin>;
   /** Phase 228: each finding's consultant recommendation revisions, newest first, keyed "kind:subject". */
   recommendation_history?: Record<string, RecommendationRevision[]>;
+  /** Phase 229: roadmap items proposed from each recommendation revision, keyed by revision id. */
+  recommendation_roadmap_items?: Record<string, LinkedRoadmapItem[]>;
+};
+
+/** Phase 229: a roadmap item proposed from a recommendation, as listed beside the assessment. */
+export type LinkedRoadmapItem = { id: string; title: string; status: RoadmapStatus };
+
+/** Phase 229: whether a roadmap item's source recommendation is still the one in use, and why not. */
+export type RecommendationSourceStatus =
+  | "current" | "superseded" | "withdrawn" | "not_eligible" | "finding_changed" | "unavailable";
+
+/** Phase 229: the exact recommendation revision a roadmap item was proposed from. Derived on each read. */
+export type RecommendationSource = RecommendationRevision & {
+  subject_kind: "evidence" | "observation";
+  subject_id: string;
+  current: boolean;
+  status: RecommendationSourceStatus;
+  status_text: string;
+  finding_id: string | null;
+  /** The revision now in use for the same finding, if there is one. */
+  subject_current_revision_id: string | null;
 };
 
 // --- Phase 208: final report foundation (internal, derived, read-only) -------------------------
@@ -741,6 +762,12 @@ export type RoadmapItem = {
   /** The phase created from this item, if any. */
   phase_id: string | null;
   decided_by: string | null;
+  /** Phase 229: the recommendation revision this item was proposed from, kept for good. */
+  source_recommendation_revision_id?: string | null;
+  /** Phase 229: that revision, and whether it is still the recommendation in use. */
+  source_recommendation?: RecommendationSource | null;
+  /** Phase 229: decided by the API's rules: whether a phase may be created from this item now. */
+  can_create_phase?: boolean;
 };
 
 /** Computed by Peak from discovery observations each time; nothing is stored until it is added. */

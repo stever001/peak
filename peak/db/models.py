@@ -1160,6 +1160,11 @@ class RoadmapItem(Base, GovernanceMixin, AuditMixin):
     created_by_consultant_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
     decided_by_consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
     decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    # Phase 229: the exact consultant recommendation revision
+    # (``consultant_recommendation_revisions.id``) this item was proposed from, if any. Fixed at
+    # creation. Whether it is still the recommendation in current use is derived, never stored.
+    source_recommendation_revision_id: Mapped[Optional[str]] = mapped_column(GovernedString(64),
+                                                                             index=True)
 
 
 class EngagementPhase(Base, GovernanceMixin, AuditMixin):

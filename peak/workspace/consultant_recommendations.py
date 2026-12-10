@@ -201,3 +201,89 @@ def engagement_recommendation_history(session_factory, engagement_id: str) -> di
         for r in rows:
             out.setdefault(f"{r.subject_kind}:{r.subject_id}", []).append(_revision_dict(r, names))
         return out
+
+
+# --------------------------------------------------------------------------- Phase 229 sources
+#
+# A roadmap item may be proposed from one consultant recommendation revision (Phase 229). The item
+# keeps that revision's id for good; whether the revision is still the recommendation the
+# assessment uses is decided here, on every read, by the same assessment the routes build. Nothing
+# about it is stored.
+
+SOURCE_STATUS_TEXT = {
+    "current": "The recommendation in current use for its finding.",
+    "superseded": "A later revision of this recommendation replaced it.",
+    "withdrawn": "The recommendation was withdrawn; its finding uses the fixed bounded wording.",
+    "not_eligible": "Its finding is no longer eligible to support a recommendation.",
+    "finding_changed": "Its finding or the finding's review has changed since it was written.",
+    "unavailable": "The engagement's assessment cannot be read now.",
+}
+
+
+def recommendation_sources(session, engagement_id: str, revision_ids, read_options: dict) -> dict:
+    """Each named revision of this engagement, with whether it is the recommendation in current use.
+
+    Keyed by revision id. A revision of another engagement, or none, is left out. ``current`` is
+    true only when the assessment selects exactly this revision for its finding, so a later
+    revision, a withdrawal, an ineligible finding and a changed statement or review all make it
+    false, each with its fixed ``status``. ``subject_current_revision_id`` names the revision now in
+    use for the same finding, if there is one. Reads only.
+    """
+    from sqlalchemy import select
+
+    from peak.db.models import ConsultantRecommendationRevision as R
+    from peak.reports.internal_assessment import AUTHORED_UNAVAILABLE_NOT_ELIGIBLE
+
+    ids = sorted({i for i in revision_ids if i})
+    if not ids:
+        return {}
+    rows = list(session.scalars(select(R).where(R.id.in_(ids), R.engagement_id == engagement_id)))
+    if not rows:
+        return {}
+    assessment = _assessment(session, engagement_id, read_options)
+    selected = ({r.authored_revision_id: r.finding_id for r in assessment.recommendations
+                 if r.authored_revision_id} if assessment else {})
+    unavailable = ({u.revision_id: u.reason for u in assessment.unavailable_authored_recommendations}
+                   if assessment else {})
+    names = _names(session, [r.author_consultant_id for r in rows])
+    out = {}
+    for r in rows:
+        latest = _revisions(session, engagement_id, r.subject_kind, r.subject_id)[-1]
+        if r.id in selected:
+            status = "current"
+        elif latest.id != r.id:
+            status = "withdrawn" if latest.action == "withdraw" else "superseded"
+        elif r.action == "withdraw":
+            status = "withdrawn"
+        elif assessment is None:
+            status = "unavailable"
+        elif r.id in unavailable and unavailable[r.id] != AUTHORED_UNAVAILABLE_NOT_ELIGIBLE:
+            status = "finding_changed"
+        else:
+            status = "not_eligible"
+        out[r.id] = {
+            **_revision_dict(r, names), "subject_kind": r.subject_kind, "subject_id": r.subject_id,
+            "current": status == "current", "status": status,
+            "status_text": SOURCE_STATUS_TEXT[status],
+            "finding_id": selected.get(r.id),
+            "subject_current_revision_id": latest.id if latest.id in selected else None,
+        }
+    return out
+
+
+def require_current_source(session, engagement_id: str, revision_id, read_options: dict) -> dict:
+    """The named revision, refused unless it is this engagement's recommendation in current use."""
+    if not isinstance(revision_id, str) or not revision_id:
+        raise WorkspaceError("invalid_field", "Name the consultant recommendation this work is for.")
+    source = recommendation_sources(session, engagement_id, [revision_id], read_options).get(
+        revision_id)
+    if source is None:
+        raise WorkspaceError("recommendation_not_found",
+                             "That is not a consultant-authored recommendation of this engagement. "
+                             "Only a consultant's own recommendation can be the source of proposed "
+                             "work; the fixed bounded wording cannot.")
+    if not source["current"]:
+        raise WorkspaceError("recommendation_not_current",
+                             "That recommendation is no longer the one in current use: "
+                             + source["status_text"] + " Open the assessment again.")
+    return source

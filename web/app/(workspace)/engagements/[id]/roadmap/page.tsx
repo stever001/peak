@@ -13,7 +13,7 @@ import { ActionButton } from "@/components/work-plan-actions";
 import { Pill } from "@/components/work-plan-parts";
 import {
   apiGet, requireConsultant, type Discovery, type Engagement, type EngagementPhaseSummary,
-  type Observation, type PhaseTemplate, type Roadmap, type RoadmapItem,
+  type Observation, type PhaseTemplate, type RecommendationSource, type Roadmap, type RoadmapItem,
 } from "@/lib/api";
 import { formatDate } from "@/lib/labels";
 import { phaseHref, ROADMAP_ORIGIN_LABELS } from "@/lib/phase-setup";
@@ -56,6 +56,43 @@ function Grounding({ ids, byId, summary }: { ids: string[]; byId: Map<string, Ob
   );
 }
 
+/**
+ * Phase 229: the consultant recommendation this item was proposed from. The item keeps that exact revision;
+ * whether it is still the recommendation in use is worked out by the API each time this page opens.
+ */
+function RecommendationSourceNote({ src, engagementId, open }: {
+  src: RecommendationSource; engagementId: string; open: boolean;
+}) {
+  return (
+    <div className={`space-y-2 rounded-peak border p-4 text-sm ${src.current ? "border-line" : "border-brand"}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Pill tone="bg-highlight">From a consultant recommendation</Pill>
+        <Pill>{src.current ? "Recommendation in current use" : "Recommendation no longer in current use"}</Pill>
+      </div>
+      {!src.current && <p>{src.status_text}</p>}
+      <details>
+        <summary className={SUMMARY}>Recommendation (revision {src.revision_number})</summary>
+        <p className="mt-2 whitespace-pre-line break-words">{src.recommendation_text}</p>
+        <p className="mt-1 text-ink-muted">
+          {[src.author && `Written by ${src.author}`, formatDate(src.created_at)].filter(Boolean).join(" · ")}
+          {` · for: “${src.supporting_statement}”`}
+        </p>
+      </details>
+      <Link href={`/engagements/${engagementId}/assessment#rec-${src.subject_kind}-${src.subject_id}`}
+            className="inline-flex min-h-touch items-center font-medium text-brand">
+        Open the recommendation and its history in the assessment
+      </Link>
+      {!src.current && open && (
+        <p className="font-medium">
+          {src.subject_current_revision_id
+            ? "Reassess before accepting: revise this item against the recommendation now in use, or defer or decline it."
+            : "No consultant recommendation is in use for this finding now. Defer or decline this item, or keep it for the record."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ItemCard({ item, engagementId, phase, byId, scope = "" }: {
   item: RoadmapItem; engagementId: string; phase?: EngagementPhaseSummary; byId: Map<string, Observation>;
   /** The scope the phase will start with: the template's scope, else the expected outcome. */
@@ -63,8 +100,10 @@ function ItemCard({ item, engagementId, phase, byId, scope = "" }: {
 }) {
   const muted = item.status === "declined" || item.status === "superseded";
   const n = item.source_observation_ids.length;
+  const src = item.source_recommendation;
+  const stale = !!src && !src.current;
   return (
-    <li className={`peak-card space-y-4 ${muted ? "bg-canvas" : ""}`}>
+    <li id={`item-${item.id}`} className={`peak-card scroll-mt-6 space-y-4 ${muted ? "bg-canvas" : ""}`}>
       <div>
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <RoadmapStatusPill status={item.status} />
@@ -73,6 +112,7 @@ function ItemCard({ item, engagementId, phase, byId, scope = "" }: {
         <h3 className="break-words text-lg font-semibold text-brand">{item.title}</h3>
         <p className="mt-1 text-sm text-ink-muted">{ROADMAP_ORIGIN_LABELS[item.origin]}</p>
       </div>
+      {src && <RecommendationSourceNote src={src} engagementId={engagementId} open={!muted && !phase} />}
       <Framing problem={item.problem_framing} rationale={item.rationale} outcome={item.expected_outcome} />
       <Grounding ids={item.source_observation_ids} byId={byId}
                  summary={`Rests on ${n} discovery observation${n === 1 ? "" : "s"}`} />
@@ -88,6 +128,17 @@ function ItemCard({ item, engagementId, phase, byId, scope = "" }: {
               className="flex min-h-touch items-center justify-between gap-3 rounded-peak border border-brand px-4 py-3 font-medium text-brand">
           <span>Phase created: {phase.title}</span><span aria-hidden="true">→</span>
         </Link>
+      ) : item.status === "accepted" && item.can_create_phase === false ? (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-muted">
+            A phase cannot be created from this item until it is reassessed. Defer it, then revise it against the
+            recommendation now in use.
+          </p>
+          {item.decisions.length > 0 && (
+            <RoadmapDecisionForm action={decideRoadmapItem.bind(null, engagementId, item.id)}
+                                 decisions={item.decisions} itemId={item.id} />
+          )}
+        </div>
       ) : item.status === "accepted" ? (
         <div className="space-y-4 rounded-peak border-2 border-brand p-4">
           <h4 className="font-semibold">Create the engagement phase for this work</h4>
@@ -118,7 +169,8 @@ function ItemCard({ item, engagementId, phase, byId, scope = "" }: {
           </p>
           <div className="mt-3">
             <RoadmapItemForm action={reviseRoadmapItem.bind(null, engagementId, item.id)} item={item}
-                             submitLabel="Save revision" />
+                             submitLabel="Save revision"
+                             rebindRevisionId={stale ? src?.subject_current_revision_id : null} />
           </div>
         </details>
       )}

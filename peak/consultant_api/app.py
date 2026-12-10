@@ -249,6 +249,8 @@ class RoadmapItemIn(BaseModel):
     expected_outcome: Optional[str] = None
     source_observation_ids: Optional[List[str]] = None
     sequence: Optional[int] = None
+    # Phase 229: propose this work for one consultant recommendation revision in current use.
+    source_recommendation_revision_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class RoadmapRevisionIn(BaseModel):
@@ -259,6 +261,8 @@ class RoadmapRevisionIn(BaseModel):
     expected_outcome: Optional[str] = None
     source_observation_ids: Optional[List[str]] = None
     sequence: Optional[int] = None
+    # Phase 229: base the revision on the recommendation now in current use (a deliberate rebind).
+    source_recommendation_revision_id: Optional[str] = Field(default=None, max_length=64)
 
 
 class RoadmapDecisionIn(BaseModel):
@@ -935,6 +939,9 @@ def create_app(
                                                                         engagement_id),
             # Phase 228: every consultant recommendation revision, newest first per finding.
             "recommendation_history": consultant_recommendations.engagement_recommendation_history(
+                session_factory, engagement_id),
+            # Phase 229: roadmap items proposed from each recommendation revision, also beside it.
+            "recommendation_roadmap_items": engagement_phases.roadmap_items_by_recommendation(
                 session_factory, engagement_id),
         }
 

@@ -1,12 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 
 import type { FormState } from "@/app/actions";
 import { recordRecommendation } from "@/app/discovery-actions";
+import { proposeRoadmapItem } from "@/app/phase-setup-actions";
 import { FormMessage } from "@/components/form-message";
-import type { InternalRecommendation, RecommendationRevision, RecommendationSupport } from "@/lib/api";
+import { RoadmapItemForm } from "@/components/phase-setup-forms";
+import type {
+  InternalRecommendation, LinkedRoadmapItem, RecommendationRevision, RecommendationSupport,
+} from "@/lib/api";
 import { consultantAuthored } from "@/lib/labels";
+import { ROADMAP_STATUS_LABELS } from "@/lib/phase-setup";
 
 const secondary =
   "inline-flex min-h-touch items-center justify-center rounded-peak border border-line bg-surface px-6 font-medium hover:border-brand disabled:opacity-60";
@@ -16,11 +22,13 @@ const secondary =
  * the default; a consultant may write the actual improvement they recommend in its place, revise it, or
  * withdraw it. Nothing is suggested or prefilled for them, and saving approves nothing.
  */
-export function ConsultantRecommendation({ engagementId, rec, support, history }: {
+export function ConsultantRecommendation({ engagementId, rec, support, history, roadmap = {} }: {
   engagementId: string;
   rec: InternalRecommendation;
   support: RecommendationSupport;
   history: RecommendationRevision[];
+  /** Phase 229: roadmap items proposed from each recommendation revision, keyed by revision id. */
+  roadmap?: Record<string, LinkedRoadmapItem[]>;
 }) {
   const authored = consultantAuthored(rec);
   const current = history[0];
@@ -66,6 +74,10 @@ export function ConsultantRecommendation({ engagementId, rec, support, history }
           <FormMessage state={state} />
         </form>
       )}
+      {authored && rec.authored_revision_id && (
+        <RoadmapFromRecommendation engagementId={engagementId} revisionId={rec.authored_revision_id}
+                                   history={history} roadmap={roadmap} />
+      )}
       {history.length > 0 && (
         <details className="text-sm text-ink-muted">
           <summary className="cursor-pointer">History ({history.length})</summary>
@@ -79,6 +91,60 @@ export function ConsultantRecommendation({ engagementId, rec, support, history }
             ))}
           </ul>
         </details>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Phase 229: the consulting work proposed from this recommendation, and the deliberate action to propose
+ * more. The recommendation says what should improve; the roadmap item says what consulting work would do
+ * it, so its framing starts empty and is the consultant's own. A proposal is only proposed work: nothing
+ * is accepted, authorized or created by it.
+ */
+function RoadmapFromRecommendation({ engagementId, revisionId, history, roadmap }: {
+  engagementId: string;
+  revisionId: string;
+  history: RecommendationRevision[];
+  roadmap: Record<string, LinkedRoadmapItem[]>;
+}) {
+  const [open, setOpen] = useState(false);
+  const linked = history.flatMap((h) => (roadmap[h.revision_id] ?? [])
+    .map((item) => ({ item, current: h.revision_id === revisionId, number: h.revision_number })));
+  return (
+    <div className="space-y-3 rounded-peak bg-canvas p-3">
+      <p className="text-sm font-medium">Roadmap work</p>
+      {linked.length === 0 ? (
+        <p className="text-sm text-ink-muted">No roadmap work has been proposed from this recommendation yet.</p>
+      ) : (
+        <ul className="space-y-2 text-sm">
+          {linked.map(({ item, current, number }) => (
+            <li key={item.id}>
+              <Link href={`/engagements/${engagementId}/roadmap#item-${item.id}`}
+                    className="inline-flex min-h-touch items-center font-medium text-brand">
+                {item.title}
+              </Link>
+              <span className="text-ink-muted">
+                {" · "}{ROADMAP_STATUS_LABELS[item.status]}
+                {current ? "" : ` · proposed from revision ${number}, no longer in use`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!open ? (
+        <button type="button" className={secondary} onClick={() => setOpen(true)}>Propose roadmap item</button>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-ink-muted">
+            Describe the consulting work that would carry out this recommendation. It is added to the roadmap as
+            proposed work, linked to this exact recommendation. It is not accepted, no phase is created and no work
+            is authorized.
+          </p>
+          <RoadmapItemForm action={proposeRoadmapItem.bind(null, engagementId, revisionId)}
+                           submitLabel="Add to roadmap as proposed work" />
+          <button type="button" className={secondary} onClick={() => setOpen(false)}>Close</button>
+        </div>
       )}
     </div>
   );

@@ -26,6 +26,14 @@ a correction supersedes. Nothing here creates a record, an observation or a find
 **Readiness is computed, never stored or guessed.** :func:`phase_readiness` applies fixed rules to
 the plan; a phase can be completed only when it says ready. Final reporting is later work.
 
+**A roadmap item may come from a consultant recommendation (Phase 229).** A consultant proposes the
+consulting work for one consultant-authored recommendation (Phase 228) that the assessment uses now;
+the item keeps that exact revision's id. It is an ordinary consultant item in every other way. If the
+recommendation is later revised, withdrawn or stops being eligible, the item keeps its source but
+cannot be accepted, or become a phase, until a consultant reassesses it: a revision naming the
+recommendation now in use, or a decision to defer or decline. Whether the source is current is
+derived on each read, never stored.
+
 Framing fields pass the advisory boundary (``peak.workspace.advisory_boundary``; Contract C21).
 Every write names its (table, action) pair and columns and is checked by
 ``is_allowed_workspace_write``; rows carry the workspace stamp. There is no delete.
@@ -142,9 +150,39 @@ def _roadmap_item_dict(item) -> dict:
         "created_by_consultant_id": item.created_by_consultant_id,
         "decided_by_consultant_id": item.decided_by_consultant_id,
         "decided_at": _iso(item.decided_at), "created_at": _iso(item.created_at),
+        "source_recommendation_revision_id": item.source_recommendation_revision_id,
         # Advisory by construction: a roadmap item is never authorized work.
         "authorized_work": False,
     }
+
+
+def _sources(session_factory, session, engagement_id: str, items) -> dict:
+    """Phase 229: the source recommendation of each item that has one, current or not. Reads only;
+    the assessment is built only when some item names a source."""
+    ids = [i.source_recommendation_revision_id for i in items if i.source_recommendation_revision_id]
+    if not ids:
+        return {}
+    from .consultant_recommendations import recommendation_sources
+    from .service import assessment_read_options
+
+    return recommendation_sources(session, engagement_id, ids,
+                                  assessment_read_options(session_factory, engagement_id))
+
+
+def _source_blocks_acceptance(item, sources: dict) -> bool:
+    """An item proposed from a recommendation that is no longer in current use waits for a
+    deliberate reassessment before it can be accepted or become a phase."""
+    rid = item.source_recommendation_revision_id
+    return bool(rid) and not (sources.get(rid) or {}).get("current", False)
+
+
+def _require_current_source_for(session_factory, session, item) -> None:
+    if _source_blocks_acceptance(item, _sources(session_factory, session, item.engagement_id,
+                                                [item])):
+        raise WorkspaceError("recommendation_source_not_current",
+                             "The recommendation this work was proposed from is no longer the one in "
+                             "current use. Revise the item against the current recommendation, or "
+                             "defer or decline it.")
 
 
 def _discovery_grounding(session, engagement_id: str):
@@ -164,17 +202,23 @@ def _discovery_grounding(session, engagement_id: str):
     return observations, categories
 
 
-def _roadmap_item_state(item, phase_ids: dict, names: dict) -> dict:
+def _roadmap_item_state(item, phase_ids: dict, names: dict, sources: Optional[dict] = None) -> dict:
     """Phase 219: what the rules below allow next for this item, so a client need not re-derive it.
 
     Read-only. ``decisions`` are the statuses :func:`decide_roadmap_item` would accept now (an
-    accepted item that already has a phase accepts none); ``revisable`` mirrors
-    :func:`revise_roadmap_item`.
+    accepted item that already has a phase accepts none; Phase 229: an item whose source
+    recommendation is no longer current cannot be accepted); ``revisable`` mirrors
+    :func:`revise_roadmap_item`; ``can_create_phase`` mirrors :func:`create_phase`.
     """
+    sources = sources or {}
     phase_id = phase_ids.get(item.id)
-    return {**_roadmap_item_dict(item),
-            "decisions": [] if phase_id else list(ROADMAP_TRANSITIONS.get(item.status, ())),
+    stale = _source_blocks_acceptance(item, sources)
+    decisions = [] if phase_id else [d for d in ROADMAP_TRANSITIONS.get(item.status, ())
+                                     if not (stale and d == "accepted")]
+    return {**_roadmap_item_dict(item), "decisions": decisions,
             "revisable": item.status in ("proposed", "deferred"),
+            "can_create_phase": item.status == "accepted" and not phase_id and not stale,
+            "source_recommendation": sources.get(item.source_recommendation_revision_id),
             "phase_id": phase_id, "decided_by": names.get(item.decided_by_consultant_id)}
 
 
@@ -202,11 +246,12 @@ def get_roadmap(session_factory, engagement_id: str) -> Optional[dict]:
             .where(EngagementPhase.engagement_id == engagement_id,
                    EngagementPhase.roadmap_item_id.is_not(None))).all())
         names = _names(session, [i.decided_by_consultant_id for i in items])
+        sources = _sources(session_factory, session, engagement_id, items)
         return {
             "engagement_id": engagement_id,
             "enabled": engagement.deleted_at is None and _stamped(engagement),
-            "items": [_roadmap_item_state(i, phase_ids, names) for i in live],
-            "superseded": [_roadmap_item_state(i, phase_ids, names) for i in items
+            "items": [_roadmap_item_state(i, phase_ids, names, sources) for i in live],
+            "superseded": [_roadmap_item_state(i, phase_ids, names, sources) for i in items
                            if i.status == "superseded"],
             "suggestions": suggestions,
         }
@@ -217,7 +262,32 @@ def _get_roadmap_item(session_factory, item_id: str) -> Optional[dict]:
 
     with session_factory() as session:
         item = session.get(RoadmapItem, item_id)
-        return _roadmap_item_dict(item) if item is not None else None
+        if item is None:
+            return None
+        out = _roadmap_item_dict(item)
+        if item.source_recommendation_revision_id:  # Phase 229; unchanged otherwise
+            out["source_recommendation"] = _sources(session_factory, session, item.engagement_id,
+                                                    [item]).get(
+                item.source_recommendation_revision_id)
+        return out
+
+
+def roadmap_items_by_recommendation(session_factory, engagement_id: str) -> dict:
+    """Phase 229: roadmap items proposed from each recommendation revision, keyed by revision id,
+    oldest first. Reads only; shown beside the assessment, never inside it."""
+    from sqlalchemy import select
+
+    from peak.db.models import RoadmapItem
+
+    with session_factory() as session:
+        out: dict = {}
+        for i in session.scalars(select(RoadmapItem).where(
+                RoadmapItem.engagement_id == engagement_id,
+                RoadmapItem.source_recommendation_revision_id.is_not(None))
+                .order_by(RoadmapItem.created_at, RoadmapItem.id)):
+            out.setdefault(i.source_recommendation_revision_id, []).append(
+                {"id": i.id, "title": i.title, "status": i.status})
+        return out
 
 
 def _source_observations(session, engagement_id: str, value) -> Optional[list]:
@@ -289,9 +359,15 @@ def create_roadmap_item(session_factory, engagement_id: str, data: dict, consult
                         origin: Optional[str] = None) -> Optional[dict]:
     """Add a proposed roadmap item. ``template_key`` makes it a Peak Method item (origin
     ``peak_method``, framing defaulting to the template); otherwise the consultant frames it.
-    ``origin="si_suggested"`` is for a synthesis caller, never the API. Always ``proposed``."""
+    ``origin="si_suggested"`` is for a synthesis caller, never the API. Always ``proposed``.
+
+    Phase 229: ``source_recommendation_revision_id`` proposes the work for one consultant
+    recommendation; see :func:`_create_from_recommendation`."""
     from peak.db.models import RoadmapItem
 
+    if "source_recommendation_revision_id" in data:
+        return _create_from_recommendation(session_factory, engagement_id, data, consultant_id,
+                                           origin)
     with session_factory() as session:
         engagement = _engagement(session, engagement_id)
         if engagement is None:
@@ -309,6 +385,69 @@ def create_roadmap_item(session_factory, engagement_id: str, data: dict, consult
         session.add(RoadmapItem(**values, **WORKSPACE_ENGAGEMENT_CREATION_STAMP))
         session.commit()
     return _get_roadmap_item(session_factory, values["id"])
+
+
+_REPLAY_FIELDS = ("title", "problem_framing", "rationale", "expected_outcome")
+
+
+def _create_from_recommendation(session_factory, engagement_id: str, data: dict,
+                                consultant_id: str, origin: Optional[str]) -> Optional[dict]:
+    """Phase 229: a consultant proposes the consulting work for one recommendation.
+
+    The source must be a consultant-authored revision (Phase 228) of this engagement that the
+    assessment uses now, resolved by the same assessment the routes build; the fixed bounded
+    wording, a withdrawn, replaced or ineligible recommendation, and one of another engagement are
+    refused. The consultant writes the work's own framing: nothing is copied from the
+    recommendation. The item is an ordinary consultant item, ``proposed``.
+
+    Serialized per engagement (``SELECT ... FOR UPDATE`` on the engagement, as Phase 213 decisions
+    are). Sending the same proposal again, while it is still on the roadmap with the same source
+    and wording, returns that item and writes nothing; different wording for the same
+    recommendation is a separate proposal.
+    """
+    from sqlalchemy import select
+
+    from peak.db.models import Engagement, RoadmapItem
+
+    from .consultant_recommendations import require_current_source
+    from .service import assessment_read_options
+
+    if data.get("template_key") is not None or origin not in (None, "consultant"):
+        raise WorkspaceError("invalid_field", "Work proposed from a recommendation is framed by the "
+                                              "consultant, not from a template.")
+    data = dict(data)
+    source_id = data.pop("source_recommendation_revision_id")
+    read_options = assessment_read_options(session_factory, engagement_id)
+    with session_factory() as session:
+        # Lock first, so this transaction's reads begin after any concurrent proposal commits.
+        session.execute(select(Engagement.id).where(Engagement.id == engagement_id)
+                        .with_for_update())
+        engagement = _engagement(session, engagement_id)
+        if engagement is None:
+            return None
+        values = _roadmap_values(session, engagement.id, data, "consultant")
+        require_current_source(session, engagement.id, source_id, read_options)
+        values["source_recommendation_revision_id"] = source_id
+        same = select(RoadmapItem.id).where(
+            RoadmapItem.engagement_id == engagement.id, RoadmapItem.status != "superseded",
+            RoadmapItem.source_recommendation_revision_id == source_id,
+            *[getattr(RoadmapItem, f) == values[f] for f in _REPLAY_FIELDS],
+            *([RoadmapItem.sequence == values["sequence"]] if "sequence" in values else []))
+        existing = session.scalar(same.order_by(RoadmapItem.created_at, RoadmapItem.id).limit(1))
+        if existing is not None:  # an accidental repeat of the same proposal
+            session.rollback()
+            item_id = existing
+        else:
+            values.setdefault("sequence", _next_sequence(session, RoadmapItem,
+                                                         RoadmapItem.engagement_id == engagement.id))
+            values.update(id=f"rmi_{secrets.token_hex(8)}", client_id=engagement.client_id,
+                          engagement_id=engagement.id, status="proposed",
+                          created_by_consultant_id=consultant_id)
+            _require_allowed("roadmap_items", "create_roadmap_item", values)
+            session.add(RoadmapItem(**values, **WORKSPACE_ENGAGEMENT_CREATION_STAMP))
+            session.commit()
+            item_id = values["id"]
+    return _get_roadmap_item(session_factory, item_id)
 
 
 def decide_roadmap_item(session_factory, item_id: str, status: str, note,
@@ -331,6 +470,8 @@ def decide_roadmap_item(session_factory, item_id: str, status: str, note,
                 select(EngagementPhase.id).where(EngagementPhase.roadmap_item_id == item.id)):
             raise WorkspaceError("phase_exists",
                                  "An engagement phase already exists for this roadmap item.")
+        if status == "accepted":
+            _require_current_source_for(session_factory, session, item)
         values = {"status": status, "status_note": note, "decided_by_consultant_id": consultant_id,
                   "decided_at": _now()}
         _require_allowed("roadmap_items", "decide_roadmap_item", values)
@@ -343,11 +484,17 @@ def decide_roadmap_item(session_factory, item_id: str, status: str, note,
 
 def revise_roadmap_item(session_factory, item_id: str, data: dict,
                         consultant_id: str) -> Optional[dict]:
-    """Revise a proposed or deferred item: a new item supersedes it; the original is kept."""
+    """Revise a proposed or deferred item: a new item supersedes it; the original is kept.
+
+    Phase 229: the revision keeps the item's source recommendation unless it names a different one,
+    which must be this engagement's recommendation in current use. That is the deliberate
+    reassessment an item with an outdated source needs; nothing rebinds a source silently."""
     from sqlalchemy import update
 
     from peak.db.models import RoadmapItem
 
+    data = dict(data)
+    rebind = data.pop("source_recommendation_revision_id", None)
     with session_factory() as session:
         old = session.get(RoadmapItem, item_id)
         if old is None:
@@ -362,6 +509,18 @@ def revise_roadmap_item(session_factory, item_id: str, data: dict,
                   "source_observation_ids": old.source_observation_ids, "sequence": old.sequence,
                   **data}
         values = _roadmap_values(session, engagement.id, merged, old.origin)
+        if rebind is not None and rebind != old.source_recommendation_revision_id:
+            from .consultant_recommendations import require_current_source
+            from .service import assessment_read_options
+
+            if old.origin != "consultant":
+                raise WorkspaceError("invalid_field", "Only a consultant's own proposed work can be "
+                                                      "based on a recommendation.")
+            require_current_source(session, engagement.id, rebind,
+                                   assessment_read_options(session_factory, engagement.id))
+            values["source_recommendation_revision_id"] = rebind
+        elif old.source_recommendation_revision_id:
+            values["source_recommendation_revision_id"] = old.source_recommendation_revision_id
         values.update(id=f"rmi_{secrets.token_hex(8)}", client_id=engagement.client_id,
                       engagement_id=engagement.id, status="proposed", supersedes_item_id=old.id,
                       created_by_consultant_id=consultant_id)
@@ -447,6 +606,7 @@ def create_phase(session_factory, engagement_id: str, data: dict,
             if item.status != "accepted":
                 raise WorkspaceError("roadmap_item_not_accepted",
                                      "Only an accepted roadmap item can become a phase.")
+            _require_current_source_for(session_factory, session, item)
             tmpl = method.BY_KEY.get(item.template_key) if item.template_key else None
             values["title"] = values["title"] or item.title
             values["scope_summary"] = (values["scope_summary"]

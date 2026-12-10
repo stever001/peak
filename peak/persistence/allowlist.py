@@ -140,10 +140,12 @@ DISCOVERY_OBSERVATION_COLUMNS = frozenset(
 )
 
 #: Phase 217: what a roadmap item and a guided task say. Fixed at creation (no update action
-#: writes them), and the only columns the advisory-boundary check applies to.
+#: writes them), and the only columns the advisory-boundary check applies to. Phase 229 adds the
+#: item's source recommendation revision, so it too is written only when an item is created.
 ROADMAP_ITEM_FRAMING_COLUMNS = frozenset(
     {"sequence", "title", "problem_framing", "rationale", "expected_outcome",
-     "source_observation_ids", "origin", "template_key", "method_version"}
+     "source_observation_ids", "origin", "template_key", "method_version",
+     "source_recommendation_revision_id"}
 )
 PHASE_TASK_FRAMING_COLUMNS = frozenset(
     {"sequence", "title", "instructions", "why_it_matters", "what_to_observe",
