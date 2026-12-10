@@ -134,8 +134,10 @@ def persistence_checks(factory):
         stamped = (row.owner_id, row.authorization_scope) == ("peak_consultants",
                                                                "engagement_authorized")
     check("artifact is stamped peak_consultants / engagement_authorized", stamped)
+    # Phase 230 implemented "proposal"; "accepted_proposal" (ARTIFACT_LIFECYCLE.md §13) is not yet.
     check("an unknown artifact type is refused",
-          raises(lambda: av.create_artifact(factory, eid, "proposal", CONSULTANT), WorkspaceError))
+          raises(lambda: av.create_artifact(factory, eid, "accepted_proposal", CONSULTANT),
+                 WorkspaceError))
     check("an unknown engagement yields None",
           av.create_artifact(factory, "eng_missing", "final_report", CONSULTANT) is None)
     with factory() as s:

@@ -266,6 +266,12 @@ export default async function RoadmapPage(props: PageProps<"/engagements/[id]/ro
                 ))}
               </ul>
             )}
+            {roadmap.items.length > 0 && (
+              <Link href={`/engagements/${e.id}/proposals`}
+                    className="flex min-h-touch items-center justify-between gap-3 rounded-peak border border-line bg-surface px-4 py-3 font-medium text-brand hover:border-brand">
+                <span>Prepare a draft proposal from proposed or accepted work</span><span aria-hidden="true">→</span>
+              </Link>
+            )}
             {roadmap.superseded.length > 0 && (
               <details className={DETAILS}>
                 <summary className={SUMMARY}>Earlier versions ({roadmap.superseded.length}) · replaced by a revision</summary>

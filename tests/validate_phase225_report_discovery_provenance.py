@@ -82,10 +82,11 @@ def schema_checks():
 
     versions = [v for v in os.listdir(os.path.join(REPO_ROOT, "alembic", "versions"))
                 if v.endswith(".py")]
-    check("Phase 225 adds no migration (025 stays; later ones are Phase 226's 026, 228's 027, 229's 028)",
+    check("Phase 225 adds no migration (025 stays; later ones are Phase 226's 026, 228's 027, 229's 028, 230's 029)",
           {v for v in versions if v[:3] > "025"} <= {"026_observation_lead_reviews.py",
                                                     "027_consultant_recommendation_revisions.py",
-                                                    "028_roadmap_item_recommendation_source.py"}
+                                                    "028_roadmap_item_recommendation_source.py",
+                                                    "029_proposal_drafts.py"}
           and f"{HEAD}.py" in versions)
     check("the production verifier pin is 025 or a later applied head (it moved to 026 in Phase 226)",
           verifier_head_at_or_after(REPO_ROOT, read("tools/production_mysql_collation_verify.py"), HEAD))

@@ -1,0 +1,93 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+
+import type { FormState } from "@/app/actions";
+import { apiFetch } from "@/lib/api";
+
+/**
+ * Phase 230: draft proposal actions. Each calls one proposal endpoint; the API decides every rule
+ * (suitable roadmap items, stale edits, the advisory and commercial-terms boundaries, when a version
+ * may be fixed) and its refusals are shown as given. Nothing here approves, releases, prices or
+ * delivers anything.
+ */
+
+async function send(path: string, body: unknown) {
+  return apiFetch(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+async function refusal(res: Response): Promise<FormState> {
+  if (res.status === 401) redirect("/login");
+  if (res.status === 404) return { error: "That proposal or engagement no longer exists." };
+  const detail = (await res.json().catch(() => null))?.detail;
+  if (typeof detail?.message === "string") return { error: detail.message };
+  return { error: "Check the details and try again." };
+}
+
+const text = (formData: FormData, name: string) => String(formData.get(name) ?? "").trim();
+/** One entry per line; blank lines dropped. */
+const lines = (formData: FormData, name: string) =>
+  text(formData, name).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+
+/** The draft fields the form carries, in the API's shape. Empty text is sent as null. */
+function draftPayload(formData: FormData) {
+  const optional = (name: string) => text(formData, name) || null;
+  return {
+    title: text(formData, "title"),
+    roadmap_item_ids: formData.getAll("roadmap_item_ids").map(String).filter(Boolean),
+    business_objectives: optional("business_objectives"),
+    problem_or_opportunity: optional("problem_or_opportunity"),
+    rationale: optional("rationale"),
+    scope_of_services: optional("scope_of_services"),
+    expected_outcomes: optional("expected_outcomes"),
+    deliverables: lines(formData, "deliverables"),
+    exclusions: lines(formData, "exclusions"),
+    assumptions: lines(formData, "assumptions"),
+    client_dependencies: lines(formData, "client_dependencies"),
+  };
+}
+
+const proposalsPath = (engagementId: string) => `/engagements/${engagementId}/proposals`;
+
+export async function createProposal(
+  engagementId: string, _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  const res = await send(`/engagements/${encodeURIComponent(engagementId)}/proposals`, draftPayload(formData));
+  if (!res.ok) return refusal(res);
+  const { proposal } = await res.json();
+  revalidatePath(proposalsPath(engagementId));
+  redirect(`${proposalsPath(engagementId)}/${proposal.id}`);
+}
+
+/** Save the working draft. Saving never creates a version. */
+export async function saveProposalDraft(
+  engagementId: string, proposalId: string, baseDraftId: string, _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  const res = await send(`/proposals/${encodeURIComponent(proposalId)}/drafts`,
+                         { ...draftPayload(formData), base_draft_id: baseDraftId });
+  if (!res.ok) return refusal(res);
+  const { proposal } = await res.json();
+  revalidatePath(`${proposalsPath(engagementId)}/${proposalId}`);
+  revalidatePath(proposalsPath(engagementId));
+  return { success: proposal.saved ? "Draft saved. No version was created." : "No changes to save." };
+}
+
+/** Fix the reviewed draft as an immutable internal version. */
+export async function fixProposalVersion(
+  engagementId: string, proposalId: string, draftId: string, _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  if (formData.get("confirm") !== "yes") {
+    return { error: "Confirm that you reviewed this draft before fixing it as a version." };
+  }
+  const res = await send(`/proposals/${encodeURIComponent(proposalId)}/versions`, { draft_id: draftId });
+  if (!res.ok) return refusal(res);
+  const { version } = await res.json();
+  revalidatePath(`${proposalsPath(engagementId)}/${proposalId}`);
+  revalidatePath(proposalsPath(engagementId));
+  return {
+    success: version.created
+      ? `Version ${version.version_number} fixed for internal review.`
+      : `This draft is already fixed as version ${version.version_number}; no new version was created.`,
+  };
+}

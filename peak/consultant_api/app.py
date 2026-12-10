@@ -47,7 +47,8 @@ from starlette.concurrency import run_in_threadpool
 from peak import accounts, workspace
 from peak.workspace import (
     approvals, consultant_recommendations, discovery, engagement_phases, evidence_storage,
-    observation_evidence, observation_reviews, peak_method_phases, phase_evidence, phase_work_record, task_observations,
+    observation_evidence, observation_reviews, peak_method_phases, phase_evidence, phase_work_record, proposals,
+    task_observations,
 )
 
 SESSION_COOKIE = "peak_session"
@@ -269,6 +270,34 @@ class RoadmapDecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     status: Literal["proposed", "accepted", "deferred", "declined"]
     note: Optional[str] = None
+
+
+class ProposalDraftIn(BaseModel):
+    """Phase 230: a draft proposal's working content. Only the consultant's framing and the roadmap
+    items they selected: no price, term, status, approval, author or identifier field exists."""
+    model_config = ConfigDict(extra="forbid")
+    title: Optional[str] = None
+    roadmap_item_ids: Optional[List[str]] = None
+    business_objectives: Optional[str] = None
+    problem_or_opportunity: Optional[str] = None
+    rationale: Optional[str] = None
+    scope_of_services: Optional[str] = None
+    expected_outcomes: Optional[str] = None
+    deliverables: Optional[List[str]] = None
+    exclusions: Optional[List[str]] = None
+    assumptions: Optional[List[str]] = None
+    client_dependencies: Optional[List[str]] = None
+
+
+class ProposalSaveIn(ProposalDraftIn):
+    #: The draft the consultant was editing; a save on top of a newer one is refused.
+    base_draft_id: str = Field(max_length=64)
+
+
+class ProposalVersionIn(BaseModel):
+    """Phase 230: fix the draft the consultant reviewed as an immutable internal version."""
+    model_config = ConfigDict(extra="forbid")
+    draft_id: str = Field(max_length=64)
 
 
 class PhaseIn(BaseModel):
@@ -896,6 +925,45 @@ def create_app(
         """Captures an observation can link, and each observation's links. Reads only."""
         return {"engagement_evidence": _with_content_paths(_workspace_call(
             observation_evidence.engagement_evidence, session_factory, engagement_id))}
+
+    # --- Phase 230: draft proposals (internal; any authenticated consultant) --------------------
+    # Saving and versioning write only the proposal's artifact, drafts and versions. Nothing here
+    # accepts, authorizes, prices, approves, releases or delivers anything.
+
+    @app.get("/engagements/{engagement_id}/proposals")
+    def proposals_list(engagement_id: str, _: dict = Depends(current_consultant)):
+        return {"proposals": _workspace_call(proposals.list_proposals, session_factory,
+                                             engagement_id)}
+
+    @app.post("/engagements/{engagement_id}/proposals", status_code=status.HTTP_201_CREATED)
+    def proposals_create(engagement_id: str, body: ProposalDraftIn,
+                         me: dict = Depends(current_consultant)):
+        return {"proposal": _workspace_call(proposals.create_proposal, session_factory,
+                                            engagement_id, body.model_dump(exclude_unset=True),
+                                            me["id"])}
+
+    @app.get("/proposals/{proposal_id}")
+    def proposals_get(proposal_id: str, _: dict = Depends(current_consultant)):
+        return {"proposal": _workspace_call(proposals.get_proposal, session_factory, proposal_id)}
+
+    @app.post("/proposals/{proposal_id}/drafts")
+    def proposals_save(proposal_id: str, body: ProposalSaveIn,
+                       me: dict = Depends(current_consultant)):
+        data = body.model_dump(exclude_unset=True)
+        base = data.pop("base_draft_id")
+        return {"proposal": _workspace_call(proposals.save_proposal_draft, session_factory,
+                                            proposal_id, data, base, me["id"])}
+
+    @app.post("/proposals/{proposal_id}/versions")
+    def proposals_fix_version(proposal_id: str, body: ProposalVersionIn,
+                              me: dict = Depends(current_consultant)):
+        return _workspace_call(proposals.fix_proposal_version, session_factory, proposal_id,
+                               body.draft_id, me["id"])
+
+    @app.get("/proposal-versions/{version_id}")
+    def proposals_version_get(version_id: str, _: dict = Depends(current_consultant)):
+        return {"version": _workspace_call(proposals.get_proposal_version, session_factory,
+                                           version_id)}
 
     # --- Phase 206: internal assessment (read-only, derived; any authenticated consultant) ------
 

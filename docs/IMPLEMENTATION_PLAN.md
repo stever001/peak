@@ -4646,6 +4646,27 @@ Recommendation; CLOSED in production (2026-12-10). Implementation `a908174`; bas
   recommendation. The evidence-backed path was tested offline only, through a substituted assessment;
   MySQL row-lock concurrency is not empirically demonstrated. No synthetic data.
 
+### Phase 230 — Draft commercial proposal foundation
+
+Proposal; implemented in the repository, not applied to production. Baseline `5b3b7bd`. Record:
+[`PHASE230_DRAFT_COMMERCIAL_PROPOSAL_FOUNDATION.md`](PHASE230_DRAFT_COMMERCIAL_PROPOSAL_FOUNDATION.md).
+
+- [x] Established the gap: nothing records Peak's proposed scope of services for selected roadmap
+  work, or fixes it as a stable reviewable snapshot.
+- [x] Proposal identity reuses `artifacts` (type `proposal`) and fixed versions reuse
+  `artifact_versions`; migration `029_proposal_drafts` adds one append-only table for working-draft
+  saves only; no grant change; no stored suitability.
+- [x] Any signed-in consultant may create, save (stale-base refused, identical save a no-op) and
+  deliberately fix a version (current draft, title and scope required, identical content a no-op);
+  advisory and commercial-terms boundaries enforced; deterministic composition, no model.
+- [x] Source suitability derived; stale sources flagged, never substituted; versions never rewritten.
+- [x] Only the Final Report is releasable; every package path refuses other artifact types.
+- [x] Internal workspace pages labelled "Internal draft — Not approved for client delivery".
+- [x] `tests/validate_phase230_draft_commercial_proposal_foundation.py` in `make validate`.
+- [ ] Production cutover (029, verifier pin to 029 at 462 governed columns, manual API deploy after
+  the migration), under separate approval.
+- [ ] Pricing and commercial terms, client acceptance, proposal approval and release: later phases.
+
 **Still to do:**
 
 - Persistence model and data retention/privacy strategy (prerequisite for storing

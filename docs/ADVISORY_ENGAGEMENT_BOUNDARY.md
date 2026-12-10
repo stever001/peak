@@ -34,6 +34,7 @@ delay, error, operational impact, improvement opportunity and recommended proces
 | Roadmap item framing (title, problem, rationale, expected outcome) | refused with `advisory_boundary` (422) |
 | Engagement phase title, scope and origin note | refused with `advisory_boundary` |
 | Guided task framing (title, instructions, why, what to observe, questions, expected result, inclusion reason) | refused with `advisory_boundary` |
+| Draft proposal framing (title, business context, scope of services, expected outcomes, deliverables, exclusions, assumptions, client dependencies; Phase 230) | refused with `advisory_boundary` |
 | Peak Method phase templates | every string checked by the Phase 217 harness |
 | Vocabularies (roadmap, phase and task statuses, origins, record kinds, readiness codes) | contain no audit, compliance, pass/fail or scoring term (harness) |
 | Readiness | answers "is the required work complete?", never "did the client pass?" |

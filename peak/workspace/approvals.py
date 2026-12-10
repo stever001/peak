@@ -147,6 +147,18 @@ def _require_reviewed(renditions: dict, reviewed: Optional[str]) -> str:
 # --------------------------------------------------------------------------- derived chain
 
 
+def _require_releasable(session, artifact_id: str) -> None:
+    """Phase 230: only a releasable artifact type (the Final Report) has packages, approvals or a
+    release. Another type sharing the artifact tables, such as a draft proposal, is refused here,
+    so no package-addressed act or read can reach it, whatever records exist."""
+    from peak.db.models import Artifact
+
+    artifact = session.get(Artifact, artifact_id)
+    if artifact is None or artifact.artifact_type not in artifacts.RELEASABLE_ARTIFACT_TYPES:
+        _refuse("artifact_not_releasable",
+                "Only a Final Report can be packaged, approved or released.")
+
+
 def _load(session, package_id: str):
     """(package, version, renditions by type, approvals by level, designations, release, successor)."""
     from sqlalchemy import select
@@ -159,6 +171,7 @@ def _load(session, package_id: str):
     package = session.get(ArtifactReleasePackage, package_id)
     if package is None:
         return None
+    _require_releasable(session, package.artifact_id)
     version = session.get(ArtifactVersion, package.artifact_version_id)
     renditions = {r.rendition_type: r for r in session.scalars(
         select(ArtifactRendition).where(ArtifactRendition.release_package_id == package_id))}
@@ -329,6 +342,7 @@ def get_rendition(session_factory, package_id: str, rendition_type: str) -> Opti
                                   ArtifactRendition.rendition_type == rendition_type))
         if r is None:
             return None
+        _require_releasable(session, r.artifact_id)
         if _sha256(r.content_bytes) != r.rendition_hash:
             _refuse("hash_mismatch", "The stored rendition no longer matches its recorded hash.")
         return {"media_type": r.media_type, "file_name": r.file_name, "bytes": r.content_bytes,

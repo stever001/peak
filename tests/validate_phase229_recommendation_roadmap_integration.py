@@ -106,9 +106,10 @@ def schema_checks(tmp):
     check("the migration writes no data", "insert" not in body and "execute(" not in body)
     check("028 revises 027", 'down_revision = "027_consultant_recommendation_revisions"'
           in read(f"alembic/versions/{REVISION}.py"))
-    check("028 is the only migration after 027",
+    check("028 is the only migration after 027 except Phase 230's 029",
           sorted(v for v in os.listdir(os.path.join(REPO_ROOT, "alembic/versions"))
-                 if v.endswith(".py") and v[:3] > "027") == [f"{REVISION}.py"])
+                 if v.endswith(".py") and v[:3] > "027") == [f"{REVISION}.py",
+                                                             "029_proposal_drafts.py"])
     c, ref = m.RoadmapItem.__table__.c[COLUMN], m.RoadmapItem.__table__.c["supersedes_item_id"]
     check("the model declares the column as a nullable governed identifier, like supersedes_item_id",
           c.nullable and repr(c.type) == repr(ref.type))

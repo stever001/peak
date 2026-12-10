@@ -9,8 +9,9 @@ This document sits at level 2 of the authority hierarchy, directly under
 and does not reinterpret them. If anything here conflicts with the Contract, the Contract governs.
 
 **Status: normative, partly implemented.** Phase 212 implemented artifact versions, and Phase 213
-release packages, two-stage approval and release, for the Final Report. Everything else here is not
-yet built. This document says what the lifecycle *must* mean. It does not define tables, columns, field
+release packages, two-stage approval and release, for the Final Report. Phase 230 added the internal
+draft of a *proposal for next phase* (§13): working drafts and immutable versions only, with no
+package, approval or release. Everything else here is not yet built. This document says what the lifecycle *must* mean. It does not define tables, columns, field
 schemas, endpoints or migrations. The gaps between this document and the current system are tracked
 in [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (Phase 211 reconciliation items).
 

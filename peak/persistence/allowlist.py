@@ -275,6 +275,12 @@ WORKSPACE_WRITE_COLUMNS = {
         frozenset({"id", "client_id", "engagement_id", "subject_kind", "subject_id",
                    "revision_number", "action", "recommendation_text", "supporting_statement",
                    "support_provenance", "author_consultant_id"}),
+    # Phase 230: one deliberate save of a draft proposal's working state. Create-only; a newer save
+    # supersedes it. The proposal is an ``artifacts`` row and its fixed versions are
+    # ``artifact_versions`` rows, written by their existing create actions.
+    ("proposal_drafts", "create_proposal_draft"):
+        frozenset({"id", "client_id", "engagement_id", "artifact_id", "draft_number",
+                   "draft_content", "saved_by_consultant_id"}),
 }
 
 #: Columns the workspace path may never write: governance, classification, review/audit, and
@@ -369,6 +375,9 @@ assert all(action.startswith("create_")
 #: Phase 228: a recommendation revision is create-only; a newer revision supersedes it.
 assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COLUMNS
            if table == "consultant_recommendation_revisions")
+#: Phase 230: a proposal draft save is create-only; a newer save supersedes it.
+assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COLUMNS
+           if table == "proposal_drafts")
 assert not any(cols & (ROADMAP_ITEM_FRAMING_COLUMNS | PHASE_TASK_FRAMING_COLUMNS)
                for (table, action), cols in WORKSPACE_WRITE_COLUMNS.items()
                if table in ENGAGEMENT_PHASE_RECORD_TABLES and not action.startswith("create_"))

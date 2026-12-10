@@ -35,9 +35,16 @@ from peak.persistence.allowlist import (
 from .service import WorkspaceError, require_active
 
 ARTIFACT_TYPE_FINAL_REPORT = "final_report"
-#: Artifact types this phase can create. ARTIFACT_LIFECYCLE.md §13 names more; each is added when
+#: Phase 230: a draft proposal for further consulting work (ARTIFACT_LIFECYCLE.md §13, "proposal for
+#: next phase"). Internal only: it has no release package, approval or release path.
+ARTIFACT_TYPE_PROPOSAL = "proposal"
+#: Artifact types that can be created. ARTIFACT_LIFECYCLE.md §13 names more; each is added when
 #: it is implemented.
-ARTIFACT_TYPES = (ARTIFACT_TYPE_FINAL_REPORT,)
+ARTIFACT_TYPES = (ARTIFACT_TYPE_FINAL_REPORT, ARTIFACT_TYPE_PROPOSAL)
+#: Phase 230: the only artifact types that may have a release package, an approval, a Final
+#: Approver designation or a release (Phase 213). Sharing the artifact tables never makes another
+#: type releasable; adding one is a deliberate change here and in ``peak.workspace.approvals``.
+RELEASABLE_ARTIFACT_TYPES = (ARTIFACT_TYPE_FINAL_REPORT,)
 
 STATUS_VERSIONED = "versioned"
 
@@ -320,6 +327,58 @@ def create_final_report_version(session_factory, artifact_id: str, report,
             session.commit()
         except IntegrityError:
             # Another version was created for this artifact at the same moment.
+            session.rollback()
+            raise WorkspaceError("version_conflict",
+                                 "Another version was just created; reload and try again.") from None
+    return {**get_artifact_version(session_factory, values["id"]), "created": True}
+
+
+def create_content_version(session_factory, artifact_id: str, artifact_type: str,
+                           content_format: str, content: dict, source_references: dict,
+                           consultant_id: str) -> Optional[dict]:
+    """Phase 230: snapshot already-composed canonical ``content`` as the artifact's next version.
+
+    For artifact types other than the Final Report, which keeps :func:`create_final_report_version`
+    unchanged. The same rules apply: the new version supersedes the latest one, which is left
+    exactly as it was; content identical to the latest version's creates nothing and returns it with
+    ``"created": False``; a concurrent version for the same artifact is refused. ``None`` if the
+    artifact does not exist.
+    """
+    from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError
+
+    from peak.db.models import Artifact, ArtifactVersion
+
+    if artifact_type == ARTIFACT_TYPE_FINAL_REPORT or artifact_type not in ARTIFACT_TYPES:
+        raise WorkspaceError("invalid_field", "Not an artifact type versioned this way.")
+    canonical = canonical_json(content)
+    digest = content_hash(canonical)
+    with session_factory() as session:
+        artifact = session.get(Artifact, artifact_id)
+        if artifact is None:
+            return None
+        if artifact.artifact_type != artifact_type:
+            raise WorkspaceError("invalid_field", "That artifact is of a different type.")
+        _workspace_engagement(session, artifact.engagement_id)
+        latest = session.scalars(select(ArtifactVersion)
+                                 .where(ArtifactVersion.artifact_id == artifact_id)
+                                 .order_by(ArtifactVersion.version_number.desc())).first()
+        if latest is not None and latest.content_hash == digest:
+            return {**_version_dict(latest), "created": False}
+        values = {
+            "id": f"artv_{secrets.token_hex(8)}", "artifact_id": artifact.id,
+            "client_id": artifact.client_id, "engagement_id": artifact.engagement_id,
+            "version_number": (latest.version_number + 1) if latest else 1,
+            "content_format": content_format, "content_canonical": canonical,
+            "content_hash": digest, "supersedes_version_id": latest.id if latest else None,
+            "version_status": STATUS_VERSIONED, "created_by_consultant_id": consultant_id,
+            "source_references": source_references,
+        }
+        _require_allowed("artifact_versions", "create_artifact_version", values)
+        session.add(ArtifactVersion(**values, **WORKSPACE_ENGAGEMENT_CREATION_STAMP))
+        try:
+            session.commit()
+        except IntegrityError:
             session.rollback()
             raise WorkspaceError("version_conflict",
                                  "Another version was just created; reload and try again.") from None

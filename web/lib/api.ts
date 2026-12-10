@@ -1007,3 +1007,137 @@ export async function getPhaseWorkRecord(phaseId: string): Promise<PhaseWorkReco
   const out = (await res.json().catch(() => null))?.work_record;
   return out && Array.isArray(out.tasks) && out.totals ? (out as PhaseWorkRecord) : null;
 }
+
+// --- Phase 230: draft proposals (internal; never client-facing) ------------------------------
+
+/** The consultant's working content. Only framing and the selected roadmap item ids. */
+export type ProposalDraftContent = {
+  title: string;
+  roadmap_item_ids: string[];
+  business_objectives: string | null;
+  problem_or_opportunity: string | null;
+  rationale: string | null;
+  scope_of_services: string | null;
+  expected_outcomes: string | null;
+  deliverables: string[];
+  exclusions: string[];
+  assumptions: string[];
+  client_dependencies: string[];
+};
+
+/** A roadmap item as quoted into a proposal: persisted framing, never rewritten. */
+export type ProposalWorkItem = {
+  roadmap_item_id: string;
+  title: string;
+  problem_framing: string;
+  rationale: string;
+  expected_outcome: string;
+  origin: RoadmapItem["origin"];
+  template_key: string | null;
+  method_version: string | null;
+  source_observation_ids: string[];
+  source_recommendation: {
+    revision_id: string;
+    revision_number?: number;
+    subject_kind?: "evidence" | "observation";
+    subject_id?: string;
+    recommendation_text?: string | null;
+    supporting_statement?: string;
+    author_consultant_id?: string;
+  } | null;
+};
+
+/** The composed proposal: the same shape for the live preview and every fixed version. */
+export type ProposalContent = {
+  kind: "draft_proposal";
+  proposal_id: string;
+  title: string;
+  client: { client_id: string; organization_label: string | null };
+  engagement: { engagement_id: string; engagement_label: string | null; objective: string | null; north_star: string | null };
+  prepared_by: { consultant_id: string; name: string | null };
+  business_context: { business_objectives: string | null; problem_or_opportunity: string | null; rationale: string | null };
+  selected_work: ProposalWorkItem[];
+  proposed_scope: {
+    scope_of_services: string | null; expected_outcomes: string | null;
+    deliverables: string[]; exclusions: string[]; assumptions: string[]; client_dependencies: string[];
+  };
+  content_provenance: { source_facts: string[]; consultant_framing: string[] };
+  statements: string[];
+};
+
+export type ProposalSuitability =
+  | "suitable" | "superseded" | "deferred" | "declined" | "recommendation_not_current" | "not_found";
+
+/** A selected roadmap item and whether it is still suitable. Derived on every read. */
+export type ProposalSource = {
+  roadmap_item_id: string;
+  suitability: ProposalSuitability;
+  suitable: boolean;
+  suitability_text: string;
+  item?: ProposalWorkItem;
+  roadmap_status?: RoadmapStatus;
+  sequence?: number;
+  phase_id?: string | null;
+  superseded_by_item_id?: string | null;
+  recommendation?: {
+    revision_id: string; current: boolean; status: RecommendationSourceStatus; status_text: string;
+    author: string | null; subject_current_revision_id: string | null;
+  };
+};
+
+export type ProposalEligibleItem = {
+  roadmap_item_id: string; title: string; status: RoadmapStatus; sequence: number;
+  origin: RoadmapItem["origin"]; expected_outcome: string; from_recommendation: boolean;
+};
+
+export type ProposalVersionSummary = {
+  id: string; version_number: number; content_hash: string; content_format: string;
+  version_status: string; supersedes_version_id: string | null; superseded_by_version_id: string | null;
+  created_by_consultant_id: string; created_at: string | null;
+};
+
+export type ProposalVersion = ProposalVersionSummary & {
+  artifact_id: string;
+  content: ProposalContent;
+  hash_verified: boolean;
+  delivery_status_label: string;
+  source_references: {
+    proposal_draft_id: string; proposal_draft_number: number; roadmap_item_ids: string[];
+    roadmap_item_statuses: Record<string, RoadmapStatus>; recommendation_revision_ids: string[];
+  };
+};
+
+export type FixBlocker = { code: "source_not_suitable" | "missing_field"; text: string; roadmap_item_id?: string; field?: string };
+
+export type Proposal = {
+  id: string;
+  engagement_id: string;
+  engagement_phase_label: string | null;
+  created_by: string | null;
+  created_at: string | null;
+  delivery_status_label: string;
+  enabled: boolean;
+  draft: { id: string; draft_number: number; content: ProposalDraftContent; saved_by: string | null; saved_at: string | null };
+  drafts: { id: string; draft_number: number; saved_by: string | null; saved_at: string | null }[];
+  sources: ProposalSource[];
+  requires_reassessment: boolean;
+  can_fix_version: boolean;
+  fix_blockers: FixBlocker[];
+  preview: ProposalContent;
+  latest_version_matches_draft: boolean;
+  versions: ProposalVersionSummary[];
+  eligible_roadmap_items: ProposalEligibleItem[];
+};
+
+export type ProposalSummary = {
+  id: string; title: string; draft_number: number; saved_at: string | null; created_by: string | null;
+  created_at: string | null; roadmap_item_count: number; version_count: number; requires_reassessment: boolean;
+};
+
+export type ProposalList = {
+  engagement_id: string;
+  enabled: boolean;
+  delivery_status_label: string;
+  proposals: ProposalSummary[];
+  eligible_roadmap_items: ProposalEligibleItem[];
+};

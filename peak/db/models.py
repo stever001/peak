@@ -1579,6 +1579,51 @@ def _refuse_bulk_consultant_recommendation_change(state):
         raise PermissionError("consultant_recommendation_revisions rows are immutable: no update or delete.")
 
 
+# --- Phase 230: a draft proposal's saved working state ------------------------------------------
+
+
+class ProposalDraft(Base, GovernanceMixin, AuditMixin):
+    """One deliberate save of a draft proposal's working state. Insert-only.
+
+    Phase 230. The proposal is an ``artifacts`` row of type ``proposal``; its fixed versions are
+    ``artifact_versions`` rows. This row is mutable working state (AL4) made durable by appending:
+    the highest ``draft_number`` is the current working draft, and earlier saves stay as history.
+    ``draft_content`` is the consultant's framing and the ordered roadmap item ids they selected.
+    Whether a selected item is still suitable is derived on read, never stored.
+    """
+
+    __tablename__ = "proposal_drafts"
+    __table_args__ = (
+        CheckConstraint("draft_number >= 1", name="ck_proposal_drafts_number"),
+        # Two saves from the same base draft cannot both become current.
+        UniqueConstraint("artifact_id", "draft_number", name="uq_proposal_drafts_number"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: pdr_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    engagement_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    artifact_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    draft_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    draft_content: Mapped[dict] = mapped_column(JSON, nullable=False)
+    saved_by_consultant_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+
+
+def _refuse_proposal_draft_change(mapper, connection, target):
+    raise PermissionError("proposal_drafts rows are immutable: no update or delete.")
+
+
+event.listen(ProposalDraft, "before_update", _refuse_proposal_draft_change)
+event.listen(ProposalDraft, "before_delete", _refuse_proposal_draft_change)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _refuse_bulk_proposal_draft_change(state):
+    if (state.is_update or state.is_delete) and any(
+            m.class_ is ProposalDraft for m in state.all_mappers):
+        raise PermissionError("proposal_drafts rows are immutable: no update or delete.")
+
+
 # Convenience list of all model classes (used by tooling/validation).
 ALL_MODELS = [
     Client,
@@ -1620,4 +1665,5 @@ ALL_MODELS = [
     ObservationTaskOrigin,
     ObservationLeadReview,
     ConsultantRecommendationRevision,
+    ProposalDraft,
 ]
