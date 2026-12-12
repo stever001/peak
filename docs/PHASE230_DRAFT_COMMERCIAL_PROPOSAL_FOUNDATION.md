@@ -126,6 +126,11 @@ or a schedule, terms and conditions, or guaranteed results. The list is delibera
 Ordinary business words such as price, cost, invoice and discount describe client operations and
 stay allowed.
 
+*Superseded in Phase 231* ([`PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md`](PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md)).
+Fees and payment terms now have structured fields. The framing still refuses the same commercial
+wording, now as `commercial_terms_in_framing`. Guaranteed results are refused everywhere as
+`guaranteed_results`. An unpriced proposal still composes exactly as described above.
+
 ## Selected roadmap provenance
 
 - The draft keeps the **exact roadmap item ids**. A roadmap item's framing is fixed at creation, and

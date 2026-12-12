@@ -272,9 +272,24 @@ class RoadmapDecisionIn(BaseModel):
     note: Optional[str] = None
 
 
+class ProposalCommercialTermsIn(BaseModel):
+    """Phase 231: the fees and payment terms the consultant proposes. Amounts are exact decimal
+    text (a JSON number is refused, so no binary floating point is ever read); the service checks
+    and normalizes them. No discount, tax, invoice or acceptance field exists."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    pricing_method: str = Field(max_length=32)
+    currency: Optional[str] = Field(default=None, max_length=8)
+    fixed_fee: Optional[str] = Field(default=None, max_length=32)
+    hourly_rate: Optional[str] = Field(default=None, max_length=32)
+    estimated_hours: Optional[str] = Field(default=None, max_length=32)
+    payment_schedule: Optional[List[str]] = None
+    payment_terms: Optional[str] = None
+
+
 class ProposalDraftIn(BaseModel):
     """Phase 230: a draft proposal's working content. Only the consultant's framing and the roadmap
-    items they selected: no price, term, status, approval, author or identifier field exists."""
+    items they selected, and (Phase 231) optional commercial terms: no status, approval, author or
+    identifier field exists. ``commercial_terms`` null or absent means the proposal states none."""
     model_config = ConfigDict(extra="forbid")
     title: Optional[str] = None
     roadmap_item_ids: Optional[List[str]] = None
@@ -287,6 +302,7 @@ class ProposalDraftIn(BaseModel):
     exclusions: Optional[List[str]] = None
     assumptions: Optional[List[str]] = None
     client_dependencies: Optional[List[str]] = None
+    commercial_terms: Optional[ProposalCommercialTermsIn] = None
 
 
 class ProposalSaveIn(ProposalDraftIn):
@@ -928,7 +944,8 @@ def create_app(
 
     # --- Phase 230: draft proposals (internal; any authenticated consultant) --------------------
     # Saving and versioning write only the proposal's artifact, drafts and versions. Nothing here
-    # accepts, authorizes, prices, approves, releases or delivers anything.
+    # accepts, authorizes, approves, releases, invoices or delivers anything. Phase 231 fees are the
+    # consultant's own; Peak only checks them and calculates the hourly estimate.
 
     @app.get("/engagements/{engagement_id}/proposals")
     def proposals_list(engagement_id: str, _: dict = Depends(current_consultant)):

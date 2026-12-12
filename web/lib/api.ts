@@ -1010,7 +1010,34 @@ export async function getPhaseWorkRecord(phaseId: string): Promise<PhaseWorkReco
 
 // --- Phase 230: draft proposals (internal; never client-facing) ------------------------------
 
-/** The consultant's working content. Only framing and the selected roadmap item ids. */
+/** Phase 231: the fees and payment terms a consultant proposes, as saved. Amounts are exact decimal text. */
+export type ProposalCommercialTerms = {
+  pricing_method: "fixed_fee" | "hourly";
+  currency: "USD";
+  fixed_fee?: string;
+  hourly_rate?: string;
+  estimated_hours?: string;
+  payment_schedule: string[];
+  payment_terms: string | null;
+};
+
+/** Phase 231: the composed fee block. A fixed fee is the total; an hourly total is always an estimate. */
+export type ProposalFees = {
+  currency: "USD";
+  pricing_method: "fixed_fee" | "hourly";
+  fixed_fee?: string;
+  total_fees?: string;
+  hourly_rate?: string;
+  estimated_hours?: string;
+  estimated_total_fees?: string;
+  calculation?: string;
+  total_is_estimate: boolean;
+  fee_statement: string;
+  payment_schedule: string[];
+  payment_terms: string | null;
+};
+
+/** The consultant's working content: framing, the selected roadmap item ids and (Phase 231) any commercial terms. */
 export type ProposalDraftContent = {
   title: string;
   roadmap_item_ids: string[];
@@ -1023,6 +1050,7 @@ export type ProposalDraftContent = {
   exclusions: string[];
   assumptions: string[];
   client_dependencies: string[];
+  commercial_terms?: ProposalCommercialTerms;
 };
 
 /** A roadmap item as quoted into a proposal: persisted framing, never rewritten. */
@@ -1061,8 +1089,10 @@ export type ProposalContent = {
     scope_of_services: string | null; expected_outcomes: string | null;
     deliverables: string[]; exclusions: string[]; assumptions: string[]; client_dependencies: string[];
   };
-  content_provenance: { source_facts: string[]; consultant_framing: string[] };
+  content_provenance: { source_facts: string[]; consultant_framing: string[]; calculated?: string[] };
   statements: string[];
+  /** Phase 231: present only when the proposal states commercial terms (content format v2). */
+  commercial_terms?: ProposalFees;
 };
 
 export type ProposalSuitability =
@@ -1124,6 +1154,7 @@ export type Proposal = {
   can_fix_version: boolean;
   fix_blockers: FixBlocker[];
   preview: ProposalContent;
+  preview_content_format: string;
   latest_version_matches_draft: boolean;
   versions: ProposalVersionSummary[];
   eligible_roadmap_items: ProposalEligibleItem[];

@@ -303,12 +303,16 @@ def app_checks(tmp):
           == "advisory_boundary"
           and code(create(roadmap_item_ids=[manual], deliverables=["Certification report"]))
           == "advisory_boundary")
-    check("commercial terms are refused: rates, fees, payment terms, guaranteed results",
-          all(code(create(roadmap_item_ids=[manual], **kw)) == "commercial_terms_deferred" for kw in (
-              {"scope_of_services": "Two consultants at an hourly rate of 200"},
-              {"assumptions": ["A fixed fee is agreed"]},
-              {"client_dependencies": ["Payment terms of 30 days"]},
-              {"expected_outcomes": "Guaranteed 20% fewer late receipts"})))
+    # Phase 231 gave fees and payment terms their own structured fields; the framing still refuses
+    # them (commercial_terms_in_framing), and guaranteed results are refused everywhere.
+    check("commercial terms are refused in the framing: rates, fees, payment terms, guarantees",
+          all(code(create(roadmap_item_ids=[manual], **kw)) == "commercial_terms_in_framing"
+              for kw in ({"scope_of_services": "Two consultants at an hourly rate of 200"},
+                         {"assumptions": ["A fixed fee is agreed"]},
+                         {"client_dependencies": ["Payment terms of 30 days"]}))
+          and code(create(roadmap_item_ids=[manual],
+                          expected_outcomes="Guaranteed 20% fewer late receipts"))
+          == "guaranteed_results")
     check("ordinary business words about price and cost stay allowed (validation only)",
           pr.normalize_draft({**DRAFT, "roadmap_item_ids": [manual],
                               "problem_or_opportunity": "Price changes and invoice matching lag"})
@@ -674,10 +678,10 @@ def static_checks():
     listing = read("web/app/(workspace)/engagements/[id]/proposals/page.tsx")
     check("the workspace shows the internal-draft label",
           "delivery_status_label" in page and "delivery_status_label" in listing)
-    check("the workspace offers no client delivery, download, approval or price",
-          not re.search(r"\.docx|download|release-packages|lead-approval|name=\"(?:price|fee|rate|"
-                        r"amount|payment)", page + listing + read("web/components/proposal-forms.tsx"),
-                        re.I))
+    # Fee and payment fields arrived in Phase 231 (its harness covers them).
+    check("the workspace offers no client delivery, download or approval",
+          not re.search(r"\.docx|download|release-packages|lead-approval",
+                        page + listing + read("web/components/proposal-forms.tsx"), re.I))
     check("the engagement page and roadmap link to the proposals",
           "/proposals" in read("web/app/(workspace)/engagements/[id]/page.tsx")
           and "/proposals" in read("web/app/(workspace)/engagements/[id]/roadmap/page.tsx"))

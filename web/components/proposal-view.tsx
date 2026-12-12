@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { Pill } from "@/components/work-plan-parts";
-import type { ProposalContent } from "@/lib/api";
+import type { ProposalContent, ProposalFees } from "@/lib/api";
 import { ROADMAP_ORIGIN_LABELS } from "@/lib/phase-setup";
 
 /** Phase 230: the state label every proposal view carries. Never client-facing. */
@@ -10,6 +10,57 @@ export function DeliveryLabel({ label }: { label: string }) {
     <p role="note" className="mb-6 rounded-peak border-l-4 border-attention bg-canvas px-4 py-3 font-semibold">
       {label}
     </p>
+  );
+}
+
+/** "12500.00" → "$12,500.00". Groups the digits of the exact decimal text; never converts it to a number. */
+function usd(amount: string) {
+  const [whole, cents = "00"] = amount.split(".");
+  return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents.padEnd(2, "0")}`;
+}
+
+/** Phase 231: the proposed fees, as composed. A fixed fee and an hourly estimate are labelled differently. */
+function FeesView({ f }: { f: ProposalFees }) {
+  const fixed = f.pricing_method === "fixed_fee";
+  return (
+    <div className="space-y-3">
+      <dl className="space-y-3">
+        <div>
+          <dt className="text-sm text-ink-muted">Pricing method</dt>
+          <dd className="mt-0.5">{fixed ? "Fixed fee" : "Hourly (estimated total)"} · {f.currency}</dd>
+        </div>
+        {fixed ? (
+          <div>
+            <dt className="text-sm text-ink-muted">Fixed fee (total)</dt>
+            <dd className="mt-0.5 text-lg font-semibold">{usd(f.fixed_fee ?? "0")}</dd>
+          </div>
+        ) : (
+          <>
+            <div>
+              <dt className="text-sm text-ink-muted">Hourly rate</dt>
+              <dd className="mt-0.5">{usd(f.hourly_rate ?? "0")} per hour</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-ink-muted">Estimated hours</dt>
+              <dd className="mt-0.5">{f.estimated_hours}</dd>
+            </div>
+            <div>
+              <dt className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+                Estimated total fees <Pill tone="bg-line">Calculated by Peak</Pill>
+              </dt>
+              <dd className="mt-0.5 text-lg font-semibold">
+                {usd(f.estimated_total_fees ?? "0")}{" "}
+                <span className="text-sm font-normal">estimate, not a maximum</span>
+              </dd>
+              <dd className="text-sm text-ink-muted">{usd(f.hourly_rate ?? "0")} × {f.estimated_hours} hours</dd>
+            </div>
+          </>
+        )}
+      </dl>
+      <p className="text-sm">{f.fee_statement}</p>
+      <List label="Payment schedule" items={f.payment_schedule} />
+      {f.payment_terms && <Pairs rows={[["Payment terms", f.payment_terms]]} />}
+    </div>
   );
 }
 
@@ -107,6 +158,11 @@ export function ProposalContentView({ c }: { c: ProposalContent }) {
         <List label="Exclusions and limitations" items={s.exclusions} />
         <List label="Assumptions" items={s.assumptions} />
         <List label="Client dependencies" items={s.client_dependencies} />
+      </Section>
+
+      <Section title="Commercial terms" source="consultant">
+        {c.commercial_terms ? <FeesView f={c.commercial_terms} />
+          : <p className="text-sm text-ink-muted">No fees or payment terms are stated in this proposal.</p>}
       </Section>
 
       <section className="space-y-2 border-t border-line pt-4 text-sm text-ink-muted">

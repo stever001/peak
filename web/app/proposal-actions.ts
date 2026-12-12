@@ -8,9 +8,9 @@ import { apiFetch } from "@/lib/api";
 
 /**
  * Phase 230: draft proposal actions. Each calls one proposal endpoint; the API decides every rule
- * (suitable roadmap items, stale edits, the advisory and commercial-terms boundaries, when a version
- * may be fixed) and its refusals are shown as given. Nothing here approves, releases, prices or
- * delivers anything.
+ * (suitable roadmap items, stale edits, the advisory and no-guarantee boundaries, valid amounts, when a
+ * version may be fixed) and its refusals are shown as given. Nothing here approves, releases, invoices or
+ * delivers anything; fees are the consultant's own (Phase 231).
  */
 
 async function send(path: string, body: unknown) {
@@ -30,6 +30,23 @@ const text = (formData: FormData, name: string) => String(formData.get(name) ?? 
 const lines = (formData: FormData, name: string) =>
   text(formData, name).split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
 
+/**
+ * Phase 231: the commercial terms the form carries, or null when no pricing method is chosen. Amounts go as the
+ * text typed (never converted to a number); only the chosen method's inputs are sent.
+ */
+function commercialTerms(formData: FormData) {
+  const method = text(formData, "pricing_method");
+  if (method !== "fixed_fee" && method !== "hourly") return null;
+  const amounts = method === "fixed_fee"
+    ? { fixed_fee: text(formData, "fixed_fee") }
+    : { hourly_rate: text(formData, "hourly_rate"), estimated_hours: text(formData, "estimated_hours") };
+  return {
+    pricing_method: method, currency: "USD", ...amounts,
+    payment_schedule: lines(formData, "payment_schedule"),
+    payment_terms: text(formData, "payment_terms") || null,
+  };
+}
+
 /** The draft fields the form carries, in the API's shape. Empty text is sent as null. */
 function draftPayload(formData: FormData) {
   const optional = (name: string) => text(formData, name) || null;
@@ -45,6 +62,7 @@ function draftPayload(formData: FormData) {
     exclusions: lines(formData, "exclusions"),
     assumptions: lines(formData, "assumptions"),
     client_dependencies: lines(formData, "client_dependencies"),
+    commercial_terms: commercialTerms(formData),
   };
 }
 

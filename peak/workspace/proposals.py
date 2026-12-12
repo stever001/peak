@@ -1,8 +1,11 @@
-"""Draft proposals for further consulting work (Phase 230).
+"""Draft proposals for further consulting work (Phases 230 and 231).
 
 A consultant selects roadmap items of one engagement and frames the consulting work Peak proposes
-to perform for the client. The proposal describes scope only. It sets no fee, price, payment or
-contractual term, records no client acceptance, and authorizes nothing.
+to perform for the client. Since Phase 231 the consultant may also state the proposed fees and
+payment terms (:func:`normalize_commercial_terms`): a fixed fee, or an hourly rate with estimated
+hours, in US dollars, with a payment schedule and payment terms in their own words. Nothing is
+priced for them. The proposal records no client acceptance, calculates no tax or discount, requests
+or collects no payment, and authorizes nothing.
 
 **Where it lives** (docs/ARTIFACT_LIFECYCLE.md §2, §3):
 
@@ -20,6 +23,13 @@ contractual term, records no client acceptance, and authorizes nothing.
 roadmap items (title, problem framing, rationale, expected outcome), any source recommendation
 revision, and the engagement's recorded objective, and places the consultant's own framing beside
 them under separate headings. Nothing is generated, inferred, priced or rewritten. No model is used.
+The only arithmetic is the hourly estimate, rate x estimated hours, in exact decimal arithmetic.
+
+**Two content formats.** A proposal without commercial terms composes exactly as in Phase 230
+(``peak.proposal.canonical_json.v1``), so an unpriced draft's content and hash are unchanged and
+every stored version still reconstructs and verifies. A proposal with commercial terms composes as
+``peak.proposal.canonical_json.v2``: the same content plus a ``commercial_terms`` block, with the
+statement that it contains no fees replaced by one about the proposed fees.
 
 **Source suitability is derived, never stored.** A selected item is suitable while it is a live
 (not superseded), proposed or accepted item of the engagement and, if it was proposed from a
@@ -42,6 +52,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Optional
 
 from peak.persistence.allowlist import (
@@ -54,6 +65,9 @@ from .advisory_boundary import BOUNDARY_MESSAGE, first_violation
 from .service import WorkspaceError, _clean
 
 CONTENT_FORMAT = "peak.proposal.canonical_json.v1"
+#: Phase 231: the format of a proposal that states commercial terms. ``CONTENT_FORMAT`` stays the
+#: format of an unpriced proposal, whose content is unchanged from Phase 230.
+PRICED_CONTENT_FORMAT = "peak.proposal.canonical_json.v2"
 COMPOSER = "peak.workspace.proposals.compose_proposal"
 #: Shown with every draft, preview and version. A label of state, never part of stored content.
 DELIVERY_STATUS_LABEL = "Internal draft — Not approved for client delivery"
@@ -92,6 +106,14 @@ SUITABILITY_TEXT = {
     "not_found": "This roadmap item is not on this engagement's roadmap.",
 }
 
+NO_TERMS_STATEMENT = (
+    "This proposal sets out proposed scope only. It contains no fees, pricing, payment or "
+    "contractual terms, and it does not establish an agreement.")
+#: Phase 231: replaces ``NO_TERMS_STATEMENT`` in a proposal that states commercial terms.
+PRICED_TERMS_STATEMENT = (
+    "The fees and payment terms in this proposal are proposed by the consultant, in US dollars, for "
+    "internal review. The client has not accepted them, and this proposal does not establish an "
+    "agreement.")
 #: Fixed statements carried in every composed proposal (and so in every version).
 STATEMENTS = (
     "This proposal describes advisory, improvement-oriented consulting work Peak proposes to "
@@ -99,18 +121,19 @@ STATEMENTS = (
     "assurance engagement.",
     "Expected outcomes describe what the proposed work aims to achieve. They are not guaranteed "
     "results.",
-    "This proposal sets out proposed scope only. It contains no fees, pricing, payment or "
-    "contractual terms, and it does not establish an agreement.",
+    NO_TERMS_STATEMENT,
     "Including roadmap work in this proposal does not accept that work or authorize any "
     "engagement phase.",
     "Client, engagement, roadmap and recommendation details are quoted from Peak's records. The "
     "business context and proposed scope are the consultant's own framing.",
 )
 
-#: Commercial terms belong to a later, separate capability. A draft proposal refuses them rather
-#: than carrying an unpriced or partly priced offer. Narrow on purpose: ordinary business words
-#: (price, cost, invoice, discount) describe client operations and stay allowed.
-COMMERCIAL_TERMS = (
+#: Phase 231 replaces the Phase 230 commercial-terms prohibition. Fees, rates and payment terms
+#: now have their own structured fields (``commercial_terms``), so the consultant's free-text framing
+#: (context and scope) still may not state them: a price lives only where it is checked and
+#: calculated. Narrow on purpose: ordinary business words (price, cost, invoice, discount)
+#: describe client operations and stay allowed.
+FRAMING_COMMERCIAL_TERMS = (
     (re.compile(r"\b(?:hourly|billing|day|daily)\s+rates?\b", re.IGNORECASE), "rates"),
     (re.compile(r"\bper\s+(?:hour|day)\b", re.IGNORECASE), "rates"),
     (re.compile(r"\b(?:fixed|flat|consulting|professional|engagement)\s+fees?\b", re.IGNORECASE),
@@ -118,12 +141,133 @@ COMMERCIAL_TERMS = (
     (re.compile(r"\bretainer\b", re.IGNORECASE), "a retainer"),
     (re.compile(r"\bpayment\s+(?:terms|schedule|plan)\b", re.IGNORECASE), "payment terms"),
     (re.compile(r"\bterms\s+and\s+conditions\b", re.IGNORECASE), "contractual terms"),
-    (re.compile(r"\bguarantee(?:d|s)?\b", re.IGNORECASE), "guaranteed results"),
 )
-COMMERCIAL_MESSAGE = (
-    "A draft proposal describes the proposed work only. Fees, rates, payment and contractual terms "
-    "and guaranteed results are not part of it. Remove {concept}; describe what the work is "
-    "expected to achieve instead.")
+FRAMING_COMMERCIAL_MESSAGE = (
+    "State {concept} in the Commercial terms section, not in {field}. The proposal's framing "
+    "describes the work and what it is expected to achieve.")
+#: Everywhere, the commercial fields included: no guaranteed results, and no wording that makes an
+#: hourly estimate a promised ceiling (Phase 231 states fees; it does not cap them).
+GUARANTEE_TERMS = (
+    (re.compile(r"\bguarantee(?:d|s)?\b", re.IGNORECASE), "guaranteed results"),
+    (re.compile(r"\bnot[\s-]+to[\s-]+exceed\b|\bfee\s+cap\b|\bcapped\b|"
+                r"\bmaximum\s+(?:fee|fees|cost|price|total)\b", re.IGNORECASE), "a fee ceiling"),
+)
+GUARANTEE_MESSAGE = (
+    "A proposal may not promise {concept}. Expected outcomes are expectations, and estimated hours "
+    "are an estimate, not a maximum. Remove that wording.")
+
+# --------------------------------------------------------------------------- Phase 231: fees
+
+CURRENCY = "USD"
+PRICING_FIXED_FEE = "fixed_fee"
+PRICING_HOURLY = "hourly"
+PRICING_METHODS = (PRICING_FIXED_FEE, PRICING_HOURLY)
+COMMERCIAL_FIELDS = ("pricing_method", "currency", "fixed_fee", "hourly_rate", "estimated_hours",
+                     "payment_schedule", "payment_terms")
+METHOD_FIELDS = {PRICING_FIXED_FEE: ("fixed_fee",),
+                 PRICING_HOURLY: ("hourly_rate", "estimated_hours")}
+COMMERCIAL_LABELS = {"fixed_fee": "Fixed fee", "hourly_rate": "Hourly rate",
+                     "estimated_hours": "Estimated hours", "payment_schedule": "Payment schedule",
+                     "payment_terms": "Payment terms"}
+#: Dollars and cents as typed: digits, optionally a point and one or two decimals. No sign,
+#: exponent, currency symbol or thousands separator, so nothing is guessed.
+_DECIMAL_RE = re.compile(r"^(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,2})?$")
+MAX_AMOUNT = Decimal("9999999.99")
+MAX_HOURS = Decimal("10000")
+CENT = Decimal("0.01")
+FIXED_FEE_STATEMENT = (
+    "A fixed fee: the stated amount is the proposed total fee for the scope of services described.")
+HOURLY_FEE_STATEMENT = (
+    "Hourly fees: the estimated total is the hourly rate multiplied by the estimated hours. It is an "
+    "estimate, not a fixed fee and not a maximum; fees would follow the hours actually worked.")
+
+
+def _decimal(value, label: str, maximum: Decimal) -> Decimal:
+    """A positive amount from its exact decimal text. Never a float."""
+    if not isinstance(value, str) or not _DECIMAL_RE.match(value.strip()):
+        raise WorkspaceError("invalid_amount", f"{label} must be a number such as 1250 or 1250.50: "
+                                               "digits only, up to two decimal places, without a "
+                                               "currency sign or commas.")
+    amount = Decimal(value.strip())
+    if amount <= 0:
+        raise WorkspaceError("invalid_amount", f"{label} must be greater than zero.")
+    if amount > maximum:
+        raise WorkspaceError("invalid_amount", f"{label} may be at most {maximum}.")
+    return amount
+
+
+def _money(amount: Decimal) -> str:
+    return str(amount.quantize(CENT, rounding=ROUND_HALF_UP))
+
+
+def _hours(amount: Decimal) -> str:
+    """Hours as entered, without trailing zeros: 40, 37.5."""
+    return format(amount.normalize(), "f")
+
+
+def normalize_commercial_terms(value) -> Optional[dict]:
+    """The commercial terms in one canonical shape, or ``None`` when the proposal states none.
+
+    Pure. The consultant chooses the pricing method and enters every amount; nothing is defaulted.
+    Amounts are exact decimal text, stored normalized (cents for money, plain hours). Inputs of the
+    other pricing method are refused rather than ignored.
+    """
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise WorkspaceError("invalid_commercial_terms", "Commercial terms must be an object.")
+    unknown = set(value) - set(COMMERCIAL_FIELDS)
+    if unknown:
+        raise WorkspaceError("invalid_commercial_terms",
+                             f"Not a commercial terms field: {sorted(unknown)[0]}")
+    method = value.get("pricing_method")
+    if method not in PRICING_METHODS:
+        raise WorkspaceError("invalid_commercial_terms",
+                             "Choose the pricing method: a fixed fee or hourly.")
+    currency = value.get("currency")
+    if currency not in (None, CURRENCY):
+        raise WorkspaceError("invalid_commercial_terms", "Fees are stated in US dollars (USD).")
+    other = [f for m, fields in METHOD_FIELDS.items() if m != method for f in fields
+             if value.get(f) not in (None, "")]
+    if other:
+        raise WorkspaceError("invalid_commercial_terms",
+                             f"{COMMERCIAL_LABELS[other[0]]} does not apply to "
+                             f"{'a fixed fee' if method == PRICING_FIXED_FEE else 'hourly fees'}.")
+    out = {"pricing_method": method, "currency": CURRENCY}
+    if method == PRICING_FIXED_FEE:
+        out["fixed_fee"] = _money(_decimal(value.get("fixed_fee"), "Fixed fee", MAX_AMOUNT))
+    else:
+        out["hourly_rate"] = _money(_decimal(value.get("hourly_rate"), "Hourly rate", MAX_AMOUNT))
+        out["estimated_hours"] = _hours(_decimal(value.get("estimated_hours"), "Estimated hours",
+                                                 MAX_HOURS))
+    out["payment_schedule"] = _text_list(value.get("payment_schedule"),
+                                         COMMERCIAL_LABELS["payment_schedule"])
+    out["payment_terms"] = _clean(value.get("payment_terms"), TEXT_LIMIT,
+                                  COMMERCIAL_LABELS["payment_terms"])
+    return out
+
+
+def calculate_fees(terms: dict) -> dict:
+    """The composed fee block for normalized ``terms``. Pure, exact decimal arithmetic.
+
+    A fixed fee is the total as entered. An hourly total is rate x estimated hours, rounded half up
+    to the cent, and is always labelled an estimate.
+    """
+    out = {"currency": terms["currency"], "pricing_method": terms["pricing_method"]}
+    if terms["pricing_method"] == PRICING_FIXED_FEE:
+        out.update({"fixed_fee": terms["fixed_fee"], "total_fees": terms["fixed_fee"],
+                    "total_is_estimate": False, "fee_statement": FIXED_FEE_STATEMENT})
+    else:
+        rate, hours = Decimal(terms["hourly_rate"]), Decimal(terms["estimated_hours"])
+        total = _money(rate * hours)
+        out.update({"hourly_rate": terms["hourly_rate"],
+                    "estimated_hours": terms["estimated_hours"],
+                    "estimated_total_fees": total, "total_is_estimate": True,
+                    "calculation": f"{terms['hourly_rate']} x {terms['estimated_hours']} = {total}",
+                    "fee_statement": HOURLY_FEE_STATEMENT})
+    out.update({"payment_schedule": list(terms["payment_schedule"]),
+                "payment_terms": terms["payment_terms"]})
+    return out
 
 
 def _require_allowed(table: str, action: str, values: dict) -> None:
@@ -160,11 +304,11 @@ def _item_ids(value) -> list:
     return list(value)
 
 
-def _commercial_violation(values: dict):
+def _first_match(values: dict, patterns):
     for field in sorted(values):
         texts = values[field] if isinstance(values[field], list) else [values[field]]
         for text in texts:
-            for pattern, concept in COMMERCIAL_TERMS:
+            for pattern, concept in patterns:
                 if isinstance(text, str) and pattern.search(text):
                     return field, concept
     return None
@@ -173,10 +317,12 @@ def _commercial_violation(values: dict):
 def normalize_draft(data: dict) -> dict:
     """The draft's content in its one canonical shape, every field present. Refuses bad input.
 
-    Pure: checks shape, length, the advisory boundary (Contract C21) and the commercial-terms
-    boundary. Whether the roadmap items exist and are suitable is checked against the database.
+    Pure: checks shape, length, the advisory boundary (Contract C21), the commercial fields (Phase
+    231) and the no-guarantee rule. Whether the roadmap items exist and are suitable is checked
+    against the database. ``commercial_terms`` is present only when the consultant states terms, so
+    an unpriced draft keeps exactly its Phase 230 shape.
     """
-    unknown = set(data) - set(DRAFT_FIELDS)
+    unknown = set(data) - set(DRAFT_FIELDS) - {"commercial_terms"}
     if unknown:
         raise WorkspaceError("invalid_field", f"Not a proposal field: {sorted(unknown)[0]}")
     title = _clean(data.get("title"), TITLE_LIMIT, LABELS["title"])
@@ -187,13 +333,22 @@ def normalize_draft(data: dict) -> dict:
         out[field] = _clean(data.get(field), TEXT_LIMIT, LABELS[field])
     for field in SCOPE_LIST_FIELDS:
         out[field] = _text_list(data.get(field), LABELS[field])
+    terms = normalize_commercial_terms(data.get("commercial_terms"))
     framing = {k: v for k, v in out.items() if k != "roadmap_item_ids" and v}
-    hit = first_violation(framing)
+    commercial_text = {k: terms[k] for k in ("payment_schedule", "payment_terms")
+                       if terms and terms[k]}
+    hit = first_violation({**framing, **commercial_text})
     if hit:
         raise WorkspaceError("advisory_boundary", BOUNDARY_MESSAGE.format(concept=hit[1]))
-    hit = _commercial_violation(framing)
+    hit = _first_match({**framing, **commercial_text}, GUARANTEE_TERMS)
     if hit:
-        raise WorkspaceError("commercial_terms_deferred", COMMERCIAL_MESSAGE.format(concept=hit[1]))
+        raise WorkspaceError("guaranteed_results", GUARANTEE_MESSAGE.format(concept=hit[1]))
+    hit = _first_match(framing, FRAMING_COMMERCIAL_TERMS)
+    if hit:
+        raise WorkspaceError("commercial_terms_in_framing", FRAMING_COMMERCIAL_MESSAGE.format(
+            concept=hit[1], field=LABELS[hit[0]].lower()))
+    if terms is not None:
+        out["commercial_terms"] = terms
     return out
 
 
@@ -205,9 +360,14 @@ def compose_proposal(proposal_id: str, draft: dict, facts: dict, selected: list)
 
     Pure and deterministic. ``facts`` is the client and engagement record and the preparing
     consultant (:func:`_facts`); ``selected`` is the source snapshot of each selected roadmap item in
-    the draft's order (:func:`_item_snapshot`). Nothing is added that is not in one of them.
+    the draft's order (:func:`_item_snapshot`). Nothing is added that is not in one of them,
+    except the hourly estimate calculated from the consultant's own rate and hours.
+
+    Without commercial terms the result is exactly the Phase 230 content. With them, a
+    ``commercial_terms`` block is added and the no-fees statement is replaced (Phase 231).
     """
-    return {
+    terms = draft.get("commercial_terms")
+    content = {
         "kind": "draft_proposal",
         "proposal_id": proposal_id,
         "title": draft["title"],
@@ -223,6 +383,23 @@ def compose_proposal(proposal_id: str, draft: dict, facts: dict, selected: list)
         },
         "statements": list(STATEMENTS),
     }
+    if terms:
+        content["commercial_terms"] = calculate_fees(terms)
+        content["content_provenance"] = {
+            **content["content_provenance"],
+            "consultant_framing": ["title", "business_context", "proposed_scope",
+                                   "commercial_terms"],
+            "calculated": ["commercial_terms.estimated_total_fees"]
+            if terms["pricing_method"] == PRICING_HOURLY else [],
+        }
+        content["statements"] = [PRICED_TERMS_STATEMENT if t == NO_TERMS_STATEMENT else t
+                                 for t in STATEMENTS]
+    return content
+
+
+def content_format(draft: dict) -> str:
+    """The format a draft composes to: unpriced drafts keep the Phase 230 format."""
+    return PRICED_CONTENT_FORMAT if draft.get("commercial_terms") else CONTENT_FORMAT
 
 
 def _item_snapshot(item, source: Optional[dict]) -> dict:
@@ -440,6 +617,7 @@ def _proposal_dict(session_factory, session, artifact, engagement) -> dict:
         "can_fix_version": not blockers and engagement.deleted_at is None,
         "fix_blockers": blockers,
         "preview": preview, "preview_content_hash": preview_hash,
+        "preview_content_format": content_format(content),
         "latest_version_matches_draft": bool(versions)
         and versions[-1]["content_hash"] == preview_hash,
         "versions": list(reversed(versions)),
@@ -680,7 +858,8 @@ def fix_proposal_version(session_factory, artifact_id: str, draft_id,
         }
         session.rollback()
     version = artifacts.create_content_version(
-        session_factory, artifact_id, artifacts.ARTIFACT_TYPE_PROPOSAL, CONTENT_FORMAT, composed,
+        session_factory, artifact_id, artifacts.ARTIFACT_TYPE_PROPOSAL, content_format(content),
+        composed,
         references, consultant_id)
     return {"version": {**version, "delivery_status_label": DELIVERY_STATUS_LABEL},
             "proposal": get_proposal(session_factory, artifact_id)}

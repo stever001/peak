@@ -33,7 +33,7 @@ export default async function ProposalsPage(props: PageProps<"/engagements/[id]/
         ← {e.engagement_label ?? "Engagement"}
       </Link>
       <PageHeader title="Draft proposals"
-                  intro="Describe the further consulting work Peak proposes, from work on the roadmap. A draft proposal sets out scope only: no fees or terms, no client acceptance, and no authorization of work." />
+                  intro="Describe the further consulting work Peak proposes, from work on the roadmap. A draft proposal sets out scope and, if you state them, your proposed fees and payment terms. It records no client acceptance and authorizes no work." />
       <DeliveryLabel label={list.delivery_status_label} />
 
       {!list.enabled ? (

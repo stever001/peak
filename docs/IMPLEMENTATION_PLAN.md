@@ -4674,7 +4674,30 @@ Proposal; CLOSED in production (2026-12-12). Implementation `d1a5723`; baseline 
 - [ ] Operational acceptance, deferred until legitimate engagement work produces suitable roadmap items
   and a first real proposal: versioning, stale-source handling and Final Report independence to be
   observed live. MySQL row-lock concurrency is not empirically demonstrated. No synthetic data.
-- [ ] Pricing and commercial terms, client acceptance, proposal approval and release: later phases.
+- [x] Pricing and commercial terms: Phase 231.
+- [ ] Client acceptance, proposal approval and release: later phases.
+
+### Phase 231: Proposal fees and commercial terms
+
+Proposal; implemented in the repository, not deployed. Baseline `a0bc7e4`. Record:
+[`PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md`](PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md).
+
+- [x] Fixed-fee and hourly pricing (rate × estimated hours) in USD, with a consultant-written payment
+  schedule and payment terms, as an optional `commercial_terms` key of the existing draft content.
+  No migration, table, column or grant change.
+- [x] Exact `Decimal` arithmetic from strict decimal text. JSON numbers, signs, exponents, symbols,
+  separators, zero, excess precision, excess amounts, another currency and the other method's inputs
+  are refused. Nothing is defaulted, and proposals without pricing stay valid drafts.
+- [x] Priced versions use content format v2. Unpriced proposals compose exactly as in Phase 230 (v1),
+  so earlier versions reconstruct and verify unchanged.
+- [x] The Phase 230 prohibition is narrowed: framing still refuses fee wording, guaranteed results
+  and fee ceilings are refused everywhere, and the advisory boundary covers the payment fields.
+- [x] Commercial terms are shown in the workspace form, the preview and the fixed-version view; the
+  hourly total is labelled an estimate, not a maximum.
+- [x] `tests/validate_phase231_proposal_fees_commercial_terms.py` in `make validate`.
+- [ ] Deployment: a manual Render API deploy and the Vercel web, with no migration or pin change.
+- [ ] Pricing recommendations, discounts, taxes, invoicing, payment collection, client acceptance,
+  approval and release: not in scope.
 
 **Still to do:**
 
