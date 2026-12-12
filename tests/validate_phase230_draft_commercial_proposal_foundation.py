@@ -7,7 +7,7 @@ Proves:
    nothing and writes no data; downgrade removes it. Create-only in the allowlist, ``append_only``
    at runtime (no UPDATE grant), ORM update/delete refused. A proposal is an ``artifacts`` row of
    type ``proposal``; versions are ordinary ``artifact_versions`` rows. No suitability is stored.
-   The verifier pin stays 028.
+   The verifier pin is 029, moved only after 029 was applied to production.
 2. **Creation and authority.** Logged out refused; any signed-in consultant creates a proposal from
    suitable roadmap items (manual, Peak Method and recommendation-linked; proposed or accepted).
    Refused: cross-engagement, unknown and duplicate items, deferred, declined, superseded and
@@ -123,8 +123,8 @@ def schema_checks(tmp):
     check("029 is the only migration after 028",
           sorted(v for v in os.listdir(os.path.join(REPO_ROOT, "alembic/versions"))
                  if v.endswith(".py") and v[:3] > "028") == [f"{REVISION}.py"])
-    check("the production verifier pin stays at 028 (moved only after 029 is applied)",
-          f'EXPECTED_ALEMBIC_HEAD = "{PREVIOUS}"' in read("tools/production_mysql_collation_verify.py"))
+    check("the production verifier pin is 029, moved only after 029 was applied to production",
+          f'EXPECTED_ALEMBIC_HEAD = "{REVISION}"' in read("tools/production_mysql_collation_verify.py"))
     actions = [a for (t, a) in allowlist.WORKSPACE_WRITE_COLUMNS if t == TABLE]
     check("the allowlist has one create-only action for it", actions == ["create_proposal_draft"])
     check("runtime classification is append_only (no UPDATE grant)",
