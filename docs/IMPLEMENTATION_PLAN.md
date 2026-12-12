@@ -4648,7 +4648,7 @@ Recommendation; CLOSED in production (2026-12-10). Implementation `a908174`; bas
 
 ### Phase 230 — Draft commercial proposal foundation
 
-Proposal; implemented in the repository, not applied to production. Baseline `5b3b7bd`. Record:
+Proposal; CLOSED in production (2026-12-12). Implementation `d1a5723`; baseline `5b3b7bd`. Record:
 [`PHASE230_DRAFT_COMMERCIAL_PROPOSAL_FOUNDATION.md`](PHASE230_DRAFT_COMMERCIAL_PROPOSAL_FOUNDATION.md).
 
 - [x] Established the gap: nothing records Peak's proposed scope of services for selected roadmap
@@ -4663,8 +4663,17 @@ Proposal; implemented in the repository, not applied to production. Baseline `5b
 - [x] Only the Final Report is releasable; every package path refuses other artifact types.
 - [x] Internal workspace pages labelled "Internal draft — Not approved for client delivery".
 - [x] `tests/validate_phase230_draft_commercial_proposal_foundation.py` in `make validate`.
-- [ ] Production cutover (029, verifier pin to 029 at 462 governed columns, manual API deploy after
-  the migration), under separate approval.
+- [x] Production cutover:
+  - 029 applied 2026-12-12 by the migration credential. 41 base tables; `proposal_drafts` empty;
+    every pre-existing table is identical to the preflight snapshot apart from `alembic_version`.
+  - Verifier pin `d9c972c` at 029: 462/462 and 11/11. Phase 50 PASS; grants unchanged, with no UPDATE
+    or DELETE on the new table.
+  - Manual Render API deploy `dep-dceobec9v7es73bng1mg` of `d9c972c`, after the migration. The six
+    proposal routes return 401 logged out; preservation is confirmed. Snapshots are kept in the
+    operator's private snapshot directory, outside Git.
+- [ ] Operational acceptance, deferred until legitimate engagement work produces suitable roadmap items
+  and a first real proposal: versioning, stale-source handling and Final Report independence to be
+  observed live. MySQL row-lock concurrency is not empirically demonstrated. No synthetic data.
 - [ ] Pricing and commercial terms, client acceptance, proposal approval and release: later phases.
 
 **Still to do:**

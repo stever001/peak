@@ -2,9 +2,9 @@
 
 Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `5b3b7bd`.
 
-**Status: implemented in the repository; not applied to production.** Migration
-`029_proposal_drafts` is not applied. The production verifier pin stays at 028. Production
-sequencing is below.
+**Status: CLOSED in production (2026-12-12)**, with operational acceptance deferred (see *Production
+cutover and closure*). Implementation `d1a5723`; migration `029_proposal_drafts` applied 2026-12-12;
+verifier pin `d9c972c` (029); Render API live at `d9c972c`.
 
 ## Purpose
 
@@ -277,7 +277,8 @@ automatic proposal creation, a workflow engine, and new account roles.
 `make validate`) covers:
 
 - **schema:** one table, nothing altered, no data, downgrade, create-only and append-only, no stored
-  suitability, pin still 028;
+  suitability; the verifier pin is 029 (it was 028 at implementation and moved in `d9c972c` only
+  after 029 was applied to production);
 - **creation and authority:** 401 logged out; manual, Peak Method, recommendation-linked and accepted
   sources; cross-engagement, unknown, duplicate, deferred, declined, superseded, retired-engagement,
   advisory and commercial refusals; unknown fields refused;
@@ -301,7 +302,7 @@ Earlier harnesses updated for the new migration and type:
 
 The model now has **462 governed columns** (452 + 10), all pinned.
 
-## Production sequencing (not performed)
+## Production sequencing (performed 2026-12-12; record below)
 
 1. Read-only preflight:
    - head 028 and 40 base tables;
@@ -322,3 +323,107 @@ The model now has **462 governed columns** (452 + 10), all pinned.
    - preservation is unchanged and Phase 50 passes.
 
 No synthetic proposal is created for acceptance.
+
+## Production cutover and closure (2026-12-12)
+
+**Status: complete. Phase 230 is CLOSED in production**, with operational acceptance deferred (below).
+No proposal, draft, artifact, version, roadmap item or recommendation was created in production; no
+synthetic data.
+
+**Preflight (read-only, 2026-12-12T17:27Z).** The repository was clean at `d1a5723`, with HEAD equal to
+`origin/main`. As the read-only account:
+- head `028_roadmap_item_recommendation_source`, 40 base tables;
+- verifier at 028, run from a `5b3b7bd` worktree (the implementation commit already expects the new
+  table): `verified_safe_no_remediation_required`, 452/452 governed columns deterministic, 11/11
+  idempotency boundaries safe, 0 at risk, no warnings;
+- all 40 tables identical in count, checksum, creation time, engine and collation to the Phase 229
+  post-deploy snapshot (file SHA-256 `f903a579…2823`, table-data digest `1c70d2fc…ef1`, both
+  recomputed); the `roadmap_items` structure and value digest identical.
+
+As the runtime account, grants were identical to the Phase 229 record and the Phase 50 gate passed.
+`/healthz` returned 200; the proposal routes returned 404 against the Phase 229 API (`35027576`).
+
+**Migration (2026-12-12T17:27Z).** `028_roadmap_item_recommendation_source` → `029_proposal_drafts`,
+applied with the migration credential under the production guard. The runtime credential was not
+used. Afterwards, read-only:
+- head `029`, 41 base tables; the one new table is `proposal_drafts`, 0 rows;
+- its 17 columns as the migration defines them (identifier and text columns `utf8mb4_bin`, the two
+  governance status columns at the table default as in every governed table, `draft_number` `int`,
+  `draft_content` `json`); primary key, `uq_proposal_drafts_number` (`artifact_id`, `draft_number`),
+  check `ck_proposal_drafts_number` (`draft_number >= 1`), eight non-unique indexes, no trigger;
+- every pre-existing table identical to the preflight snapshot except `alembic_version`, which the
+  migration updates; the `roadmap_items` structure and value digest unchanged.
+
+**Grants and immutability.** The runtime grants are unchanged. No grant names `proposal_drafts`: the
+schema-wide SELECT and INSERT cover it, and the runtime holds **no UPDATE or DELETE** on it, so saved
+drafts are append-only in the database as well as in the application. No ALL PRIVILEGES or GRANT
+OPTION. Phase 50 gate PASS.
+
+**Verifier pin.** `d9c972c` moves `EXPECTED_ALEMBIC_HEAD` to `029_proposal_drafts`. The Phase 229
+harness now accepts 028 or a later applied head, and the Phase 230 harness expects 029. The live
+verifier at 029: `verified_safe_no_remediation_required`, 41 base tables, head matches, 462/462
+governed columns deterministic, 11/11 idempotency boundaries safe, 0 at risk, no warnings. Full
+`make validate` exit 0 after the local pin commit and before the push.
+
+**Release (as read from Render by the operator).**
+- Render API `peak-consultant-api`, deploy `dep-dceobec9v7es73bng1mg` of
+  `d9c972c94b9cdee6fc7ae44a5266618e6dddeb89` (contains `d1a5723`), replacing
+  `dep-dcd47im8bjmc73b8hn6g` (`35027576`). Deployed only after 029 was applied.
+- Instance `srv-dan03c3tqb8s73a39tgg-qwdn4`. Started 2026-12-12T17:34:49Z, finished 17:36:02Z, status
+  **Live**. Auto-Deploy off.
+- Startup and repeated health checks were normal; logs through 2026-12-12T17:41:15Z show 0 errors,
+  0 warnings and 0 critical events.
+- Vercel deployed the web automatically on each push: `d1a5723` on 2026-12-10 and `d9c972c` on
+  2026-12-12, both `success`. The proposal pages were therefore live on Vercel before the API, and
+  their API calls returned 404 until the Render deploy; no data could be written in that window.
+
+**Post-deploy checks (read-only, 2026-12-12T18:20Z).**
+- `/healthz` 200 on three consecutive requests.
+- Logged out, all six proposal routes return 401 (404 before the deploy):
+  `GET` and `POST /engagements/{id}/proposals`, `GET /proposals/{id}`, `POST /proposals/{id}/drafts`,
+  `POST /proposals/{id}/versions`, `GET /proposal-versions/{id}`.
+- Logged out, the Final Report routes return 401: the report, its DOCX, package list and creation, the
+  released view, and every release-package route (view, web, DOCX, Lead approval, Final Approver,
+  final approval, release). An unknown route returns 404.
+- Head `029`, 41 base tables; `proposal_drafts` 0 rows; `artifacts` and `artifact_versions` still 2
+  rows each. All 41 tables identical to the capture taken right after the migration; against the
+  preflight, only `alembic_version` changed and `proposal_drafts` is new.
+- Grants identical to the preflight. Phase 50 PASS. Verifier 462/462 and 11/11, 0 at risk, no
+  warnings.
+
+**Operational snapshots.** These are kept outside Git, in the operator's private snapshot directory
+(directory 700, files 600), in the Phase 229 format, with the `proposal_drafts` column, index and
+constraint definitions added once the table exists. The table-data digest is the SHA-256 of
+`{table: {count, checksum}}` as sorted-key JSON.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_230_preflight.json` (head 028, 40 tables) | 2026-12-12T17:27:08Z | `e37f4c70d65a8829f23ed204aa8e4f60969d58cb1f872ab2a9f47043b533619c` | `1c70d2fc6750cfa5cee1ec19295f28f69868b4536805b645e2454fe91232bef1` |
+| `prod_snapshot_230_postdeploy.json` (head 029, 41 tables) | 2026-12-12T18:20:56Z | `52d5c0fefcb5b0e07c08fd86f3cffede8a543269845a79c23241d81a97763b9f` | `64d8644ed1ff7c1e0bfe8cc3e0983e5e6fc41b4a5de9de673d14764504e0d3bb` |
+
+**Deferred operational acceptance.** This is not unfinished implementation. The behaviour is built and
+validated offline (`make validate-phase230`). Production has no roadmap item, so no proposal can be
+drafted yet. When legitimate engagement work produces suitable roadmap items and a consultant
+prepares the first real proposal, confirm that:
+- the proposal is created from suitable items only, with the internal-draft label on every page;
+- saves append numbered drafts, a save from an older draft is refused, and an identical save,
+  creation or version request writes nothing;
+- fixing a version stores immutable `artifact_versions` content that reconstructs exactly and
+  matches its hash, and an unchanged draft does not create a second version;
+- when a selected item is superseded, deferred or declined, or its recommendation is no longer
+  current, the draft flags it with the reason, nothing is substituted, no new version can be fixed
+  until the consultant removes or replaces it, and earlier versions stay unchanged;
+- no roadmap item, phase, task, recommendation or engagement changes, and no fee, term, approval,
+  release or authorization of work appears;
+- the package and approval routes refuse the proposal, and Final Report content, hashes, packages,
+  approvals and releases are unaffected.
+
+**Limitations.**
+- **MySQL concurrency not demonstrated.** The harness runs on SQLite, which ignores the engagement
+  row lock (`SELECT … FOR UPDATE`). Serialization of concurrent saves and version requests under
+  MySQL row locks has not been shown empirically; the unique `(artifact_id, draft_number)` key, the
+  stale-base check and the identical-content check are the backstops, and fixing a version re-reads
+  in a second transaction that those keys cover.
+- The recommendation-linked source path was exercised offline only, as in Phase 229.
+- R2 objects and Render or Vercel environment settings were not inspected directly. No change was
+  made to them. Render details are as read by the operator.
