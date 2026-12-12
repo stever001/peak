@@ -3,9 +3,9 @@
 Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `a0bc7e4`. Builds on
 [`PHASE230_DRAFT_COMMERCIAL_PROPOSAL_FOUNDATION.md`](PHASE230_DRAFT_COMMERCIAL_PROPOSAL_FOUNDATION.md).
 
-**Status: implemented in the repository; not deployed.** There is no migration and no schema
-change. Production stays at head `029` with the verifier pin at 029. Deploying needs only the API
-and web code (see *Deployment*).
+**Status: CLOSED in production (2026-12-12)**, with first-use acceptance deferred (see *Production
+cutover and closure*). Implementation `ef9fd2b`; no migration and no schema change, so production
+stays at head `029` with the verifier pin at 029. Render API live at `ef9fd2b`.
 
 ## Outcome
 
@@ -134,7 +134,7 @@ code is unchanged.
 The Phase 230 harness now expects the renamed refusal codes. Its UI check no longer forbids the fee
 inputs.
 
-## Deployment
+## Deployment (performed 2026-12-12; record below)
 
 There is no migration, verifier-pin or grant change. Deploy with a manual Render API deploy of the
 Phase 231 commit, then the web (Vercel). The API and web are compatible in either order: an older API
@@ -148,3 +148,70 @@ refuses the new `commercial_terms` field (422), and the newer API accepts drafts
 - The payment schedule is free text and is not reconciled with the fee.
 - USD only, as specified.
 - As in Phase 230, MySQL row-lock concurrency is not demonstrated (SQLite harness).
+
+## Production cutover and closure (2026-12-12)
+
+**Status: complete. Phase 231 is CLOSED in production**, with first-use acceptance deferred (below).
+This was a deployment only: no migration, verifier-pin, grant or configuration change. No proposal,
+draft, version or other record was created in production; no synthetic data.
+
+**Preflight (read-only, 2026-12-12, before the deploy).**
+- The repository was clean at `ef9fd2b`, with HEAD equal to `origin/main`.
+- Head `029`, 41 base tables. The verifier reported `verified_safe_no_remediation_required`:
+  462/462 governed columns, 11/11 idempotency boundaries, 0 at risk, no warnings.
+- Phase 50 PASS, and runtime grants identical to the Phase 230 post-deploy snapshot.
+- All 41 tables matched that snapshot (file SHA-256 `52d5c0fe…b9f`; table-data digest `64d8644e…bb`,
+  recomputed). `proposal_drafts` had 0 rows.
+- Vercel had deployed `ef9fd2b` automatically on push (`success`), so the Phase 231 web ran briefly
+  against the Phase 230 API. Saves with commercial terms would have been refused (422); nothing could
+  be written incorrectly.
+
+**Release (as read from Render by the operator).**
+- Render API `peak-consultant-api`, deploy `dep-dceps4afngtc73dsq36g` of
+  `ef9fd2b0252931102077554d83230f3139949c4a`, replacing `dep-dceobec9v7es73bng1mg` (`d9c972c`).
+- Started 2026-12-12T19:18:41Z, finished 19:19:42Z, status **Live**. Auto-Deploy off.
+- Startup was normal with repeated health checks returning 200. Logs through 19:22:22Z show
+  0 errors, 0 warnings and 0 critical events.
+
+**Post-deploy checks (read-only, 2026-12-12T19:24Z).**
+- `/healthz` 200 on three consecutive requests.
+- Logged out, all six proposal routes, the Final Report and a release package return 401; an unknown
+  route returns 404.
+- The Render deployment of `ef9fd2b` and the Vercel production deployment of `ef9fd2b` are both
+  `success`.
+- Head `029`, 41 base tables. Verifier 462/462 and 11/11, 0 at risk, no warnings. Phase 50 PASS.
+- Grants are identical to the Phase 230 post-deploy snapshot.
+- All 41 tables are identical to that snapshot in count, checksum, creation time, engine and
+  collation. The table-data digest is unchanged at `64d8644e…bb`, and the `proposal_drafts` and
+  `roadmap_items` structures are unchanged. `proposal_drafts` has 0 rows; `artifacts` and
+  `artifact_versions` still have 2 rows each.
+
+**Operational snapshot.** This is kept outside Git, in the operator's private snapshot directory
+(directory 700, file 600), in the Phase 230 format. No preflight snapshot was saved: nothing changed
+between the Phase 230 post-deploy capture and this one.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_231_postdeploy.json` (head 029, 41 tables) | 2026-12-12T19:23:56Z | `2c6dbe314cc739cdceb7888de5a588f2e6fa8c04dfde9b268f803d0e7a5ab0b1` | `64d8644ed1ff7c1e0bfe8cc3e0983e5e6fc41b4a5de9de673d14764504e0d3bb` |
+
+**Deferred first-use acceptance.** This is not unfinished implementation. The behaviour is built and
+validated offline (`make validate-phase231`). Production has no roadmap item and no proposal, so
+there are no commercial terms to observe yet. When a consultant first states terms on a real draft
+proposal, confirm that:
+- a fixed fee and an hourly rate with estimated hours save as typed amounts, normalized to the cent,
+  with no defaults;
+- the hourly estimated total is calculated exactly and shown as an estimate, not a maximum, and a
+  fixed fee is shown as the total;
+- invalid amounts are refused with a clear message, and nothing is written;
+- revising or clearing the terms appends drafts. A fixed version stores the v2 content with a
+  verified hash, and earlier versions, including unpriced ones, are unchanged;
+- the proposal keeps the internal-draft label, is refused by every package and release path, and
+  leaves Final Report content, hashes, packages, approvals and releases unaffected.
+
+**Limitations at closure.**
+- MySQL row-lock serialization of concurrent proposal saves and version requests is still not
+  demonstrated empirically. The SQLite harness ignores the engagement row lock. The unique
+  `(artifact_id, draft_number)` key, the stale-base check and the identical-content checks remain the
+  backstops.
+- Render details are as read by the operator. Render and Vercel environment settings were not
+  inspected directly, and no change was made to them.

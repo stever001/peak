@@ -4679,7 +4679,7 @@ Proposal; CLOSED in production (2026-12-12). Implementation `d1a5723`; baseline 
 
 ### Phase 231: Proposal fees and commercial terms
 
-Proposal; implemented in the repository, not deployed. Baseline `a0bc7e4`. Record:
+Proposal; CLOSED in production (2026-12-12). Implementation `ef9fd2b`; baseline `a0bc7e4`. Record:
 [`PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md`](PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md).
 
 - [x] Fixed-fee and hourly pricing (rate × estimated hours) in USD, with a consultant-written payment
@@ -4695,7 +4695,16 @@ Proposal; implemented in the repository, not deployed. Baseline `a0bc7e4`. Recor
 - [x] Commercial terms are shown in the workspace form, the preview and the fixed-version view; the
   hourly total is labelled an estimate, not a maximum.
 - [x] `tests/validate_phase231_proposal_fees_commercial_terms.py` in `make validate`.
-- [ ] Deployment: a manual Render API deploy and the Vercel web, with no migration or pin change.
+- [x] Production cutover (deployment only; no migration, pin or grant change):
+  - Manual Render API deploy `dep-dceps4afngtc73dsq36g` of `ef9fd2b`, live 2026-12-12; Vercel `ef9fd2b`
+    success.
+  - Head 029, 41 base tables, verifier 462/462 and 11/11, Phase 50 PASS, grants unchanged.
+  - All tables are identical to the Phase 230 post-deploy snapshot. Proposal routes return 401 when
+    logged out. The post-deploy snapshot is kept in the operator's private snapshot directory,
+    outside Git.
+- [ ] First-use acceptance, deferred until a consultant states terms on a real proposal: fixed and
+  hourly amounts, the estimate shown as not a maximum, refusals, priced versions, and earlier versions
+  unchanged. MySQL row-lock concurrency is not empirically demonstrated. No synthetic data.
 - [ ] Pricing recommendations, discounts, taxes, invoicing, payment collection, client acceptance,
   approval and release: not in scope.
 
