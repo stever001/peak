@@ -1,0 +1,186 @@
+# Phase 232: Proposal Approval and Client Delivery
+
+Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `782f0a0`. Builds on
+[`PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md`](PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md) and the
+Phase 213 release packages ([`ARTIFACT_LIFECYCLE.md`](ARTIFACT_LIFECYCLE.md) §5–§7).
+
+**Status: implemented in the repository; not deployed.** There is no migration and no schema
+change. Production stays at head `029` with the verifier pin at 029.
+
+## Outcome
+
+A commercial proposal can be reviewed, approved and released for delivery to the client, through the
+existing Phase 213 artifact lifecycle:
+
+> fixed proposal version → release package (version + stored web and DOCX renditions) → Lead
+> Consultant approval → designated Final Approver approval → release.
+
+Release records that the exact package was approved for client delivery. **It is not client
+acceptance and authorizes no work.** Nothing is sent: the released files are served only to
+signed-in consultants, through the existing controlled rendition routes.
+
+## Persistence: no migration, no new table
+
+Everything reuses the Phase 212/213 tables and their create-only allowlist actions:
+`artifact_versions`, `artifact_release_packages`, `artifact_renditions`, `artifact_approvals`,
+`artifact_final_approver_designations` and `artifact_releases`. No column, grant, allowlist action
+or runtime policy changes. The package hash construction (`peak.release_package.v1`) is unchanged.
+
+## Eligibility
+
+`artifacts.RELEASABLE_ARTIFACT_TYPES` now includes `proposal`. The release guard
+(`approvals._require_releasable`) admits a proposal **only through a version that is complete for
+delivery** (`proposals.delivery_problems`):
+
+- the content is priced (format `peak.proposal.canonical_json.v2`);
+- the scope of services is present;
+- the payment terms are present. The payment schedule stays optional.
+
+An unpriced or incomplete version, a proposal without a version, and every other artifact type are
+refused on every package path (`artifact_not_releasable`), as in Phase 230.
+
+In addition, for a proposal (`approvals._require_proposal_current`):
+
+| Act | Rechecks |
+|---|---|
+| Prepare a package | The version is the proposal's **latest**; every roadmap item in its `source_references` is **suitable now**. This runs under the engagement row lock. |
+| Lead approval, Final approval (when approving) | The same two checks. A rejection is always allowed. |
+| Release | The same two checks. |
+
+Refusal codes are `proposal_version_superseded` and `proposal_requires_reassessment`. Suitability is
+the Phase 230 rule (`unsuitable_version_sources`), derived at each act and never stored.
+
+## Renditions (`peak.reports.proposal_document`)
+
+**It renders; it never composes.** `client_blocks(content)` turns the version's **stored** canonical
+content into one ordered list of blocks, and both renditions are written from that list. The web
+page body and the DOCX therefore carry exactly the same text, which the harness compares; the DOCX
+adds only page numbers. The renditions are deterministic and are rendered once when the package is
+prepared, then stored and never re-rendered.
+
+Client document order:
+
+1. title and "Proposal for {client} · Prepared by {consultant}";
+2. context: engagement objective, North Star and business context;
+3. proposed work: each roadmap item's framing as recorded, and its related recommendation text;
+4. scope of services, expected outcomes ("not guaranteed results"), deliverables, exclusions,
+   assumptions and client dependencies;
+5. fees and payment terms:
+   - pricing method and amounts, as exact `Decimal` formatting of the stored text (`$6,984.38`);
+   - the hourly total labelled "(estimate, not a maximum)";
+   - the stored fee statement, word for word;
+   - the payment schedule and payment terms;
+6. important information.
+
+Left out of the renditions:
+
+- every identifier (proposal, client, engagement, consultant, roadmap item, recommendation revision,
+  observation, version, package and hashes);
+- the provenance map, origin and template labels, and the internal-draft label;
+- approval history.
+
+`CLIENT_STATEMENTS` maps the fixed statements:
+
+- the advisory and not-guaranteed statements are shown as stored;
+- the priced statement ("…for internal review") becomes "The fees and payment terms in this proposal
+  are stated in US dollars. This proposal is not an agreement, and its delivery does not authorize
+  any work.";
+- the two statements about Peak's internal records are left out.
+
+The DOCX reuses the Phase 209 WordprocessingML parts unchanged. The Final Report renderers and
+presentation module are not modified.
+
+**Client-ready check.** The existing Phase 213 check (`client_presentation_problems`: every content
+identifier, package and version ids and hashes, Final Report status markers) runs on proposal
+renditions as well. A proposal-specific check adds the exact internal proposal sentences
+(`INTERNAL_MARKERS`). A package that fails either cannot be approved or released.
+
+## Approvals and history
+
+These are the unchanged Phase 213 rules:
+
+- **Lead approval.** Given by the engagement's assigned consultant.
+- **Final Approver.** Designated by the Lead approver or the assigned consultant. They must be a
+  different person on a real-client engagement; on an internal-test engagement the Lead may also
+  designate themselves (Phase 215).
+- **Hash binding.** Each decision binds the package hash, which covers the version content hash and
+  both rendition hashes, and records the rendition reviewed.
+- **Release.** Recorded by either approver, binding both approvals.
+- **Changes.** A changed proposal needs a new version and a new package, which supersedes the latest
+  one; approvals never carry over. Released packages stay released, and their renditions and
+  approval records are append-only and never change.
+
+## API and interface
+
+- **New routes.** `GET /proposals/{id}/packages` returns the review: packages with their chains,
+  latest version, `can_prepare`, the blockers in plain language, the released package, and
+  `client_acceptance: false`. `POST /proposals/{id}/packages` takes `{artifact_version_id}`.
+- **Shared routes.** Approvals, designation, release and the web and DOCX renditions use the
+  existing `/release-packages/{id}/…` routes, which require a signed-in consultant. There is no
+  public URL and no client portal.
+- **Proposal workspace.** It gains a *Review and client delivery* panel. The panel explains release,
+  lists the blockers, prepares a package for the latest version, and shows the shared package history
+  (stored web page, DOCX download, record, next act). The Final Report panel now uses the same
+  `PackageHistory` component, with unchanged behaviour. The working draft keeps its
+  internal-draft label.
+
+## Boundaries
+
+Not implemented: client signatures, client acceptance, e-mail or other automated delivery, billing,
+invoicing, payment collection, phase creation and work authorization. Release writes only
+`artifact_releases`; no roadmap, phase, task or engagement row changes. The Final Report flow is
+unchanged; the harness re-runs it end to end.
+
+## Validation
+
+`tests/validate_phase232_proposal_approval_client_delivery.py` (`make validate-phase232`, in
+`make validate`) covers:
+
+- **Eligibility:** unpriced, missing payment terms, older versions, a foreign or missing version and
+  logged-out requests are refused, and nothing is written. The complete latest version is packaged,
+  and an identical package is not recreated.
+- **Stale sources:** a declined roadmap item refuses the final approval and new packages; rejection
+  still works.
+- **Renditions:** identical web-body and DOCX text; exact fees and the estimate qualification; scope
+  and roadmap framing; no identifiers, hashes, provenance, draft label or approval history;
+  deterministic bytes; attachment name; logged-out 401.
+- **Approvals:** ordering, Lead identity, wrong hash, different-human rule, designated Final Approver,
+  and hash binding on both decisions.
+- **Release:** a wrong hash is refused. The release binds both approvals; a released package takes no
+  further act; no phase, task, engagement or roadmap change.
+- **Changes:** a new version gives a new superseding package with no carried approvals; a package
+  whose version is no longer the latest cannot be approved. Released history stays byte-identical,
+  stored versions still verify, and the guard still refuses unpriced and incomplete versions.
+- **Final Report:** packages, two approvals and release end to end; its modules do not mention
+  proposals.
+- **Static:** no acceptance, signature, e-mail, payment or public route; no migration; the renderer
+  uses no database, model or float; approvals write only the Phase 213 tables; web panel present.
+
+Earlier harnesses updated for the intended change:
+
+- **Phase 230:** the proposal is a releasable type, the package routes are the only proposal delivery
+  route, and the draft forms offer no delivery. The forged-package refusal on an unpriced version is
+  unchanged.
+- **Phase 231:** the guard refuses a proposal without a complete version, and the route check
+  excludes package routes.
+
+## Deployment
+
+There is no migration, verifier-pin or grant change: a manual Render API deploy and the Vercel web.
+The two can be deployed in either order. Against an older API, `GET /proposals/{id}/packages` returns
+404 and the proposal page simply shows no delivery panel; the shared release-package acts refuse
+proposal packages until the API is deployed. Checks:
+`/healthz` 200, the proposal and release-package routes 401 when logged out, schema 029, and
+preservation unchanged.
+
+## Limitations
+
+- As in Phases 229–231, MySQL row-lock serialization is not demonstrated (SQLite harness). Package
+  preparation runs under the engagement lock. The approvals and release recheck currency without
+  that lock, except the final decision, which already holds it (Phase 213). The package-hash binding
+  and the unique keys remain the backstops.
+- Rendition text equivalence is checked through extracted text, not visual layout.
+- Delivery to the client is outside Peak: a consultant downloads the released files. There is no
+  client portal or sending.
+- A released proposal stays released when a roadmap source later becomes unsuitable. The recheck
+  guards approval and release, not the historical record.

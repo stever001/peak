@@ -44,7 +44,9 @@ ARTIFACT_TYPES = (ARTIFACT_TYPE_FINAL_REPORT, ARTIFACT_TYPE_PROPOSAL)
 #: Phase 230: the only artifact types that may have a release package, an approval, a Final
 #: Approver designation or a release (Phase 213). Sharing the artifact tables never makes another
 #: type releasable; adding one is a deliberate change here and in ``peak.workspace.approvals``.
-RELEASABLE_ARTIFACT_TYPES = (ARTIFACT_TYPE_FINAL_REPORT,)
+#: Phase 232 adds the proposal, releasable only through a version that is complete for delivery
+#: (scope, fees and payment terms); see ``approvals._require_releasable``.
+RELEASABLE_ARTIFACT_TYPES = (ARTIFACT_TYPE_FINAL_REPORT, ARTIFACT_TYPE_PROPOSAL)
 
 STATUS_VERSIONED = "versioned"
 

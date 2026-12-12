@@ -38,6 +38,22 @@ anything no longer matches. **Renditions are client-facing** (the release presen
 package whose stored renditions fail the client-presentation check cannot be approved or released.
 Designation and final decisions run under a lock on the engagement row, so the current designation
 is decided at commit time.
+
+**Phase 232: commercial proposals use the same chain.** A fixed proposal version that is complete
+for delivery (scope, fees and payment terms; ``proposals.delivery_problems``) can be packaged with
+renditions from ``peak.reports.proposal_document``. The renditions are rendered from the stored
+version content and approved and released exactly as above. In addition, for a proposal:
+
+- a package is prepared only for the proposal's **latest** version, and only while every roadmap
+  item it covers is still suitable;
+- the Lead and Final **approvals**, and the **release**, recheck both. A newer version, or a source
+  that is no longer suitable, refuses them (``proposal_version_superseded``,
+  ``proposal_requires_reassessment``). A rejection is always allowed.
+
+Release records that the package was approved for delivery to the client. It is not client
+acceptance and authorizes no work. Nothing is sent: the stored renditions are served only to
+signed-in consultants. An unpriced or incomplete proposal version, and any other artifact type, is
+still refused everywhere (``artifact_not_releasable``).
 """
 
 from __future__ import annotations
@@ -115,16 +131,26 @@ def render_final_report_renditions(report) -> dict:
     }
 
 
+def _is_proposal_version(version) -> bool:
+    return version is not None and version.content_format.startswith("peak.proposal.")
+
+
 def _client_problems(package, version, renditions: dict) -> list:
     """Why the stored renditions are not client-facing (AL36, AL37, AL50); empty when they are."""
     from peak.reports.release_presentation import client_presentation_problems
 
     if not _intact(package, version, renditions):
         return ["the stored package no longer matches its recorded hashes"]
-    return client_presentation_problems(
-        {kind: r.content_bytes for kind, r in renditions.items()},
-        json.loads(version.content_canonical),
+    stored = {kind: r.content_bytes for kind, r in renditions.items()}
+    problems = client_presentation_problems(
+        stored, json.loads(version.content_canonical),
         [package.id, package.artifact_id, version.id, package.package_hash, version.content_hash])
+    if _is_proposal_version(version):
+        # Phase 232: also no internal proposal wording (draft label, internal-record statements).
+        from peak.reports.proposal_document import internal_marker_problems
+
+        problems += internal_marker_problems(stored)
+    return problems
 
 
 def _require_client_ready(package, version, renditions) -> None:
@@ -147,16 +173,30 @@ def _require_reviewed(renditions: dict, reviewed: Optional[str]) -> str:
 # --------------------------------------------------------------------------- derived chain
 
 
-def _require_releasable(session, artifact_id: str) -> None:
-    """Phase 230: only a releasable artifact type (the Final Report) has packages, approvals or a
-    release. Another type sharing the artifact tables, such as a draft proposal, is refused here,
-    so no package-addressed act or read can reach it, whatever records exist."""
+def _require_releasable(session, artifact_id: str, version=None) -> None:
+    """Phase 230: only a releasable artifact type has packages, approvals or a release. Another type
+    sharing the artifact tables is refused here, so no package-addressed act or read can reach it,
+    whatever records exist.
+
+    Phase 232: a proposal is releasable only through a ``version`` that is complete for delivery
+    (priced, with scope and payment terms). An unpriced or incomplete version, or none, is refused.
+    """
     from peak.db.models import Artifact
+
+    from . import proposals
 
     artifact = session.get(Artifact, artifact_id)
     if artifact is None or artifact.artifact_type not in artifacts.RELEASABLE_ARTIFACT_TYPES:
         _refuse("artifact_not_releasable",
-                "Only a Final Report can be packaged, approved or released.")
+                "Only a Final Report or a complete commercial proposal can be packaged, approved or "
+                "released.")
+    if artifact.artifact_type == artifacts.ARTIFACT_TYPE_PROPOSAL and (
+            version is None or version.artifact_id != artifact.id
+            or proposals.delivery_problems(version.content_format,
+                                           json.loads(version.content_canonical))):
+        _refuse("artifact_not_releasable",
+                "Only a proposal version with its scope, fees and payment terms can be packaged, "
+                "approved or released.")
 
 
 def _load(session, package_id: str):
@@ -171,8 +211,8 @@ def _load(session, package_id: str):
     package = session.get(ArtifactReleasePackage, package_id)
     if package is None:
         return None
-    _require_releasable(session, package.artifact_id)
     version = session.get(ArtifactVersion, package.artifact_version_id)
+    _require_releasable(session, package.artifact_id, version)
     renditions = {r.rendition_type: r for r in session.scalars(
         select(ArtifactRendition).where(ArtifactRendition.release_package_id == package_id))}
     approvals = {a.approval_level: a for a in session.scalars(
@@ -334,7 +374,7 @@ def get_rendition(session_factory, package_id: str, rendition_type: str) -> Opti
     """
     from sqlalchemy import select
 
-    from peak.db.models import ArtifactRendition
+    from peak.db.models import ArtifactRendition, ArtifactVersion
 
     with session_factory() as session:
         r = session.scalar(select(ArtifactRendition)
@@ -342,7 +382,8 @@ def get_rendition(session_factory, package_id: str, rendition_type: str) -> Opti
                                   ArtifactRendition.rendition_type == rendition_type))
         if r is None:
             return None
-        _require_releasable(session, r.artifact_id)
+        _require_releasable(session, r.artifact_id,
+                            session.get(ArtifactVersion, r.artifact_version_id))
         if _sha256(r.content_bytes) != r.rendition_hash:
             _refuse("hash_mismatch", "The stored rendition no longer matches its recorded hash.")
         return {"media_type": r.media_type, "file_name": r.file_name, "bytes": r.content_bytes,
@@ -445,8 +486,6 @@ def prepare_final_report_package(session_factory, engagement_id: str, report,
     is returned with ``"created": False``. Otherwise the new package supersedes the latest one, so it
     alone can be approved; approvals never carry over (AL45).
     """
-    from peak.db.models import ArtifactReleasePackage, ArtifactRendition, ArtifactVersion
-
     with session_factory() as session:
         artifact = _final_report_artifact(session, engagement_id)
         artifact_id = artifact.id if artifact else None
@@ -458,11 +497,35 @@ def prepare_final_report_package(session_factory, engagement_id: str, report,
         artifact_id = created["id"]
     version_id = artifacts.create_final_report_version(session_factory, artifact_id, report,
                                                        consultant_id)["id"]
+    return _store_package(
+        session_factory, artifact_id, version_id, consultant_id,
+        lambda content: render_final_report_renditions(
+            artifacts.final_report_from_content(content)))
+
+
+def _store_package(session_factory, artifact_id: str, version_id: str, consultant_id: str,
+                   render, check=None) -> dict:
+    """Render the version's **stored** content once and store the package with its renditions.
+
+    Shared by the Final Report and (Phase 232) proposals. ``render(content)`` returns the renditions;
+    ``check(session, version)``, if given, refuses a version that may not be packaged now. If the
+    latest package already holds this version with byte-identical renditions, it is returned with
+    ``"created": False`` (refused if it was rejected); otherwise the new package supersedes it.
+    """
+    from peak.db.models import ArtifactReleasePackage, ArtifactRendition, ArtifactVersion
+
+    engagement_id = None
+    if check is not None:
+        with session_factory() as session:  # the version's engagement id is immutable
+            engagement_id = session.get(ArtifactVersion, version_id).engagement_id
     with session_factory() as session:
+        if engagement_id is not None:
+            _lock_engagement(session, engagement_id)  # first statement, as for decisions
         version = session.get(ArtifactVersion, version_id)
         artifacts._workspace_engagement(session, version.engagement_id)
-        rebuilt = artifacts.final_report_from_content(json.loads(version.content_canonical))
-        rendered = render_final_report_renditions(rebuilt)
+        if check is not None:
+            check(session, version)
+        rendered = render(json.loads(version.content_canonical))
         hashes = {kind: _sha256(r[3]) for kind, r in rendered.items()}
         digest = package_hash(version.id, version.content_hash, hashes)
         latest = next(iter(_packages(session, artifact_id)), None)
@@ -490,6 +553,117 @@ def prepare_final_report_package(session_factory, engagement_id: str, report,
                      "rendition_hash": hashes[kind]})
         _commit(session)
     return {**get_package(session_factory, package["id"]), "created": True}
+
+
+# --------------------------------------------------------------------------- Phase 232: proposals
+
+
+def _proposal_artifact(session, proposal_id: str):
+    from peak.db.models import Artifact
+
+    a = session.get(Artifact, proposal_id)
+    return a if a is not None and a.artifact_type == artifacts.ARTIFACT_TYPE_PROPOSAL else None
+
+
+def _latest_version(session, artifact_id: str):
+    from sqlalchemy import select
+
+    from peak.db.models import ArtifactVersion
+
+    return session.scalars(select(ArtifactVersion)
+                           .where(ArtifactVersion.artifact_id == artifact_id)
+                           .order_by(ArtifactVersion.version_number.desc())).first()
+
+
+def _proposal_delivery_blockers(session_factory, session, version) -> list:
+    """``[(code, text)]``: why this proposal version may not be packaged or approved now."""
+    from . import proposals
+
+    out = []
+    latest = _latest_version(session, version.artifact_id)
+    if latest is None or latest.id != version.id:
+        out.append(("proposal_version_superseded",
+                    "A newer version of this proposal exists. Package and approve the latest "
+                    "version."))
+    out += [("artifact_not_releasable", text) for text in proposals.delivery_problems(
+        version.content_format, json.loads(version.content_canonical))]
+    out += [("proposal_requires_reassessment",
+             f"Roadmap work in this version is no longer suitable: {reason} Revise the proposal, "
+             "fix a new version and package that.")
+            for _, reason in proposals.unsuitable_version_sources(
+                session_factory, session, version.engagement_id, version.source_references)]
+    return out
+
+
+def _require_proposal_current(session_factory, session, version) -> None:
+    """Phase 232: refuse a proposal version that is not the latest or whose sources are stale. No-op
+    for any other artifact (the Final Report is unchanged)."""
+    if not _is_proposal_version(version):
+        return
+    blockers = _proposal_delivery_blockers(session_factory, session, version)
+    if blockers:
+        _refuse(*blockers[0])
+
+
+def prepare_proposal_package(session_factory, proposal_id: str, version_id: Optional[str],
+                             consultant_id: str) -> Optional[dict]:
+    """Prepare a release package for the proposal's latest fixed version (Phase 232).
+
+    ``version_id`` is the version the consultant reviewed; it must be the latest one. Refused
+    unless that version has its scope, fees and payment terms, and every roadmap item it covers is
+    still suitable. The web and DOCX renditions are rendered once from the stored version content
+    (``peak.reports.proposal_document``) and stored; the same package rules apply as for the Final
+    Report: an identical package is returned unchanged, a new one supersedes the latest.
+    """
+    from peak.db.models import ArtifactVersion
+    from peak.reports.proposal_document import renditions
+
+    with session_factory() as session:
+        if _proposal_artifact(session, proposal_id) is None:
+            return None
+        version = session.get(ArtifactVersion, version_id or "")
+        if version is None or version.artifact_id != proposal_id:
+            _refuse("invalid_field", "Choose a fixed version of this proposal to package.")
+
+    def check(session, version):
+        _require_proposal_current(session_factory, session, version)
+
+    return _store_package(session_factory, proposal_id, version_id, consultant_id, renditions,
+                          check)
+
+
+def get_proposal_review(session_factory, proposal_id: str) -> Optional[dict]:
+    """The proposal's release packages, newest first, with their approval chains, and whether its
+    latest version can be packaged now (with the reasons if not). Reads only."""
+    from peak.db.models import Engagement
+
+    with session_factory() as session:
+        artifact = _proposal_artifact(session, proposal_id)
+        if artifact is None:
+            return None
+        latest = _latest_version(session, artifact.id)
+        blockers = ([] if latest is None
+                    else _proposal_delivery_blockers(session_factory, session, latest))
+        engagement = session.get(Engagement, artifact.engagement_id)
+        packages = [_chain_dict(session, _load(session, p.id))
+                    for p in _packages(session, artifact.id)]
+    released = [p for p in packages if p["state"] == "released"]
+    return {
+        "proposal_id": proposal_id, "engagement_id": artifact.engagement_id,
+        "latest_version": ({"id": latest.id, "version_number": latest.version_number,
+                            "content_hash": latest.content_hash} if latest else None),
+        "can_prepare": latest is not None and not blockers and engagement is not None
+        and engagement.deleted_at is None,
+        "prepare_blockers": ["Fix a version of the proposal first."] if latest is None
+        else [text for _, text in blockers],
+        "latest_package_matches_latest_version": bool(packages) and latest is not None
+        and packages[0]["artifact_version_id"] == latest.id,
+        "released_package_id": released[0]["id"] if released else None,
+        "packages": packages,
+        # Release approves the proposal for delivery to the client. It is not acceptance and
+        # authorizes no work.
+        "client_acceptance": False, "authorized_work": False,
+    }
 
 
 def _same_human_permitted(engagement) -> bool:
@@ -577,6 +751,8 @@ def record_lead_decision(session_factory, package_id: str, decision: str,
                     "Only the engagement's assigned consultant can give the Lead approval.")
         _require_hash(package, version, renditions, package_hash_seen)
         _require_client_ready(package, version, renditions)
+        if decision == APPROVED:  # Phase 232: a proposal's version and sources are still current
+            _require_proposal_current(session_factory, session, version)
         reviewed = _require_reviewed(renditions, reviewed_rendition)
         _insert(session, ArtifactApproval, "artifact_approvals", "create_artifact_approval",
                 {**_decision_values(package, LEAD, decision, consultant_id, note),
@@ -671,6 +847,8 @@ def record_final_decision(session_factory, package_id: str, decision: str,
         if lead.package_hash != package.package_hash:
             _refuse("hash_mismatch", "The Lead approval was given to a different package.")
         _require_client_ready(package, version, renditions)
+        if decision == APPROVED:  # Phase 232: a proposal's version and sources are still current
+            _require_proposal_current(session_factory, session, version)
         reviewed = _require_reviewed(renditions, reviewed_rendition)
         _insert(session, ArtifactApproval, "artifact_approvals", "create_artifact_approval",
                 {**_decision_values(package, FINAL, decision, consultant_id, note),
@@ -706,6 +884,8 @@ def release_package(session_factory, package_id: str, package_hash_seen: Optiona
         if not lead.package_hash == final.package_hash == package.package_hash:
             _refuse("hash_mismatch", "The approvals were given to a different package.")
         _require_client_ready(package, version, renditions)
+        # Phase 232: a proposal is rechecked before release (latest version, suitable sources).
+        _require_proposal_current(session_factory, session, version)
         _insert(session, ArtifactRelease, "artifact_releases", "create_artifact_release",
                 {**_ids(package, "artrel"), "release_package_id": package.id,
                  "released_by_consultant_id": consultant_id,

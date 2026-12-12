@@ -258,19 +258,19 @@ def app_checks(tmp):
           get(pid)["delivery_status_label"] == LABEL and get(pid)["releasable"] is False
           and cam.get(f"/proposal-versions/{v3['id']}").json()["version"]["releasable"] is False)
 
-    # 5b. Release boundary: a priced proposal is still not releasable.
+    # 5b. Release boundary. Phase 232 made a complete priced version releasable through a release
+    # package; the proposal itself, without a version, is still refused by the guard.
     with factory() as session:
         try:
             approvals._require_releasable(session, pid)
             refused = False
         except WorkspaceError as exc:
             refused = exc.code == "artifact_not_releasable"
-    check("a priced proposal is refused by the release guard; only the Final Report is releasable",
-          refused and artifacts.RELEASABLE_ARTIFACT_TYPES == ("final_report",))
-    check("no package, approval, release, invoice, payment or acceptance route exists for proposals",
+    check("the release guard refuses a proposal without a complete version",
+          refused and artifacts.RELEASABLE_ARTIFACT_TYPES == ("final_report", "proposal"))
+    check("no invoice, payment, acceptance, signature, tax or discount route exists for proposals",
           not [r.path for r in app.routes if "proposal" in getattr(r, "path", "")
-               and re.search(r"package|approv|release|invoice|payment|accept|sign|tax|discount",
-                             r.path)])
+               and re.search(r"invoice|payment|accept|sign|tax|discount", r.path)])
     check("nothing was packaged, approved or released",
           q("SELECT COUNT(*) FROM artifact_release_packages") == [(0,)]
           and q("SELECT COUNT(*) FROM artifact_approvals") == [(0,)]

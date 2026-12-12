@@ -26,9 +26,13 @@ const text = (formData: FormData, name: string) => String(formData.get(name) ?? 
 const packagePath = (packageId: string, act: string) =>
   `/release-packages/${encodeURIComponent(packageId)}/${act}`;
 
-async function done(res: Response, engagementId: string, success: string): Promise<FormState> {
+/**
+ * `reviewPath` is the page that shows the package: the Final Report page, or (Phase 232) the proposal's page.
+ * The release-package acts are the same for both.
+ */
+async function done(res: Response, reviewPath: string, success: string): Promise<FormState> {
   if (!res.ok) return refusal(res);
-  revalidatePath(`/engagements/${engagementId}/final-report`);
+  revalidatePath(reviewPath);
   return { success };
 }
 
@@ -50,31 +54,31 @@ function decisionBody(formData: FormData) {
 }
 
 export async function leadDecision(
-  packageId: string, engagementId: string, _prev: FormState, formData: FormData,
+  packageId: string, reviewPath: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
   return done(await post(packagePath(packageId, "lead-approval"), decisionBody(formData)),
-              engagementId, "Lead Consultant decision recorded.");
+              reviewPath, "Lead Consultant decision recorded.");
 }
 
 export async function designateFinalApprover(
-  packageId: string, engagementId: string, _prev: FormState, formData: FormData,
+  packageId: string, reviewPath: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
   return done(await post(packagePath(packageId, "final-approver"),
                          { consultant_id: text(formData, "consultant_id") }),
-              engagementId, "Final Approver designated.");
+              reviewPath, "Final Approver designated.");
 }
 
 export async function finalDecision(
-  packageId: string, engagementId: string, _prev: FormState, formData: FormData,
+  packageId: string, reviewPath: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
   return done(await post(packagePath(packageId, "final-approval"), decisionBody(formData)),
-              engagementId, "Final Approver decision recorded.");
+              reviewPath, "Final Approver decision recorded.");
 }
 
 export async function releasePackage(
-  packageId: string, engagementId: string, _prev: FormState, formData: FormData,
+  packageId: string, reviewPath: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
   return done(await post(packagePath(packageId, "release"),
                          { package_hash: text(formData, "package_hash") }),
-              engagementId, "Package released.");
+              reviewPath, "Package released.");
 }

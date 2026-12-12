@@ -3,9 +3,12 @@ import Link from "next/link";
 import { fixProposalVersion, saveProposalDraft } from "@/app/proposal-actions";
 import { PageHeader } from "@/components/page-header";
 import { FixVersionForm, ProposalDraftForm, type SelectableItem } from "@/components/proposal-forms";
+import { ProposalDeliveryPanel } from "@/components/proposal-delivery-panel";
 import { DeliveryLabel, ProposalContentView } from "@/components/proposal-view";
 import { Pill } from "@/components/work-plan-parts";
-import { apiGet, requireConsultant, type Proposal } from "@/lib/api";
+import {
+  apiFetch, apiGet, requireConsultant, type ConsultantOption, type Engagement, type Proposal, type ProposalReview,
+} from "@/lib/api";
 import { formatDate } from "@/lib/labels";
 import { ROADMAP_ORIGIN_LABELS, ROADMAP_STATUS_LABELS } from "@/lib/phase-setup";
 
@@ -14,12 +17,20 @@ const SUMMARY = "inline-flex min-h-touch cursor-pointer items-center font-medium
 
 /**
  * Phase 230: one draft proposal. Review the roadmap work it quotes, revise and save the working draft, and
- * deliberately fix a version for internal review. Nothing here is client-facing.
+ * deliberately fix a version for internal review. The working draft is never client-facing. Phase 232: a complete
+ * fixed version can be packaged, approved and released for client delivery in the panel below the preview.
  */
 export default async function ProposalPage(props: PageProps<"/engagements/[id]/proposals/[proposalId]">) {
-  await requireConsultant();
+  const me = await requireConsultant();
   const { id, proposalId } = await props.params;
-  const { proposal: p } = await apiGet<{ proposal: Proposal }>(`/proposals/${encodeURIComponent(proposalId)}`);
+  const [{ proposal: p }, delivery, { engagement }, { consultants }] = await Promise.all([
+    apiGet<{ proposal: Proposal }>(`/proposals/${encodeURIComponent(proposalId)}`),
+    // Null while an API without Phase 232 is live (404): the page then shows no delivery panel.
+    apiFetch(`/proposals/${encodeURIComponent(proposalId)}/packages`)
+      .then(async (res) => (res.ok ? (await res.json()) as { review: ProposalReview } : null)),
+    apiGet<{ engagement: Engagement }>(`/engagements/${encodeURIComponent(id)}`),
+    apiGet<{ consultants: ConsultantOption[] }>("/consultant-options"),
+  ]);
   const base = `/engagements/${p.engagement_id}/proposals`;
   const stale = p.sources.filter((s) => !s.suitable);
 
@@ -110,6 +121,12 @@ export default async function ProposalPage(props: PageProps<"/engagements/[id]/p
           </div>
         </section>
       </div>
+
+      {delivery && (
+        <ProposalDeliveryPanel review={delivery.review} engagementId={p.engagement_id} meId={me.id}
+                               lead={engagement.assigned_consultant} options={consultants}
+                               internalTest={engagement.engagement_classification === "internal_test"} />
+      )}
 
       <section aria-labelledby="versions" className="mt-8 space-y-3">
         <h2 id="versions" className="text-xl font-semibold text-brand">Fixed versions</h2>

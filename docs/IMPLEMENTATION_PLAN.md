@@ -4706,7 +4706,29 @@ Proposal; CLOSED in production (2026-12-12). Implementation `ef9fd2b`; baseline 
   hourly amounts, the estimate shown as not a maximum, refusals, priced versions, and earlier versions
   unchanged. MySQL row-lock concurrency is not empirically demonstrated. No synthetic data.
 - [ ] Pricing recommendations, discounts, taxes, invoicing, payment collection, client acceptance,
-  approval and release: not in scope.
+  approval and release: not in scope. (Approval and release followed in Phase 232.)
+
+### Phase 232: Proposal approval and client delivery
+
+Proposal; implemented in the repository, not deployed. Baseline `782f0a0`. Record:
+[`PHASE232_PROPOSAL_APPROVAL_CLIENT_DELIVERY.md`](PHASE232_PROPOSAL_APPROVAL_CLIENT_DELIVERY.md).
+
+- [x] Proposals are releasable through the unchanged Phase 213 release packages, only for the
+  latest complete priced version (scope, fees, payment terms). No migration, table, grant or pin
+  change.
+- [x] Package preparation, both approvals and release recheck that the version is still the latest
+  and every roadmap source is still suitable.
+- [x] Client-facing web and DOCX renditions from one block model of the stored content: identical
+  text, exact fees, no identifiers, provenance, internal labels or approval history.
+- [x] Sequential Lead Consultant and Final Approver approvals bound to the exact package hash; a
+  change needs a new package and new approvals; released history unchanged.
+- [x] Proposal workspace panel for preparation, approval, release and the stored renditions
+  (signed-in consultants only); the Final Report panel shares the package history component.
+- [x] `tests/validate_phase232_proposal_approval_client_delivery.py` in `make validate`.
+- [ ] Production cutover (Render API and Vercel; no migration or pin change) and first-use
+  acceptance.
+- [ ] Client acceptance, signatures, e-mail delivery, billing, payment collection, phase creation
+  and work authorization: not in scope.
 
 **Still to do:**
 

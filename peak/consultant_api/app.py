@@ -316,6 +316,12 @@ class ProposalVersionIn(BaseModel):
     draft_id: str = Field(max_length=64)
 
 
+class ProposalPackageIn(BaseModel):
+    """Phase 232: prepare a release package for the proposal version the consultant reviewed."""
+    model_config = ConfigDict(extra="forbid")
+    artifact_version_id: str = Field(max_length=64)
+
+
 class PhaseIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     roadmap_item_id: Optional[str] = Field(default=None, max_length=64)
@@ -981,6 +987,22 @@ def create_app(
     def proposals_version_get(version_id: str, _: dict = Depends(current_consultant)):
         return {"version": _workspace_call(proposals.get_proposal_version, session_factory,
                                            version_id)}
+
+    # --- Phase 232: proposal review and client delivery (the Phase 213 release packages) --------
+    # Preparing a package is explicit. Approvals, designation and release use the existing
+    # /release-packages routes. Release approves the proposal for delivery to the client: it is not
+    # acceptance and authorizes no work. Renditions are served only to signed-in consultants.
+
+    @app.get("/proposals/{proposal_id}/packages")
+    def proposals_packages(proposal_id: str, _: dict = Depends(current_consultant)):
+        return {"review": _workspace_call(approvals.get_proposal_review, session_factory,
+                                          proposal_id)}
+
+    @app.post("/proposals/{proposal_id}/packages", status_code=status.HTTP_201_CREATED)
+    def proposals_package_create(proposal_id: str, body: ProposalPackageIn,
+                                 me: dict = Depends(current_consultant)):
+        return {"package": _workspace_call(approvals.prepare_proposal_package, session_factory,
+                                           proposal_id, body.artifact_version_id, me["id"])}
 
     # --- Phase 206: internal assessment (read-only, derived; any authenticated consultant) ------
 

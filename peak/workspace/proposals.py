@@ -40,8 +40,10 @@ Nothing substitutes a newer item.
 
 **Nothing else changes.** Creating, saving or versioning a proposal writes only ``artifacts``,
 ``proposal_drafts`` and ``artifact_versions``. Roadmap statuses, engagement phases, tasks,
-recommendations and the engagement are never written. A proposal has no release package, approval
-or release: ``peak.workspace.approvals`` refuses every artifact type but the Final Report.
+recommendations and the engagement are never written. The working draft and its versions are
+internal. Since Phase 232 a fixed version that is complete for delivery (:func:`delivery_problems`)
+may be reviewed, approved and released through the unchanged Phase 213 release packages in
+``peak.workspace.approvals``. Release is not client acceptance and authorizes no work.
 
 Authority: any signed-in consultant on an active consultant-workspace engagement, as for the
 roadmap (Contract C6). Every write names its (table, action) pair and is checked by
@@ -572,6 +574,38 @@ def _blockers(draft_content: dict, sources: list) -> list:
     out += [{"code": "missing_field", "field": f, "text": f"{LABELS[f]} is required to fix a version."}
             for f in REQUIRED_FOR_VERSION if not draft_content.get(f)]
     return out
+
+
+def delivery_problems(content_format: str, content: dict) -> list:
+    """Phase 232: why a fixed proposal version is not complete for client delivery; empty if it is.
+
+    Pure, on the version's stored content. Delivery needs the scope of services, the commercial
+    terms (format v2, so a pricing method and its amounts) and the payment terms. The payment
+    schedule stays optional, as in Phase 231.
+    """
+    out = []
+    terms = content.get("commercial_terms") or {}
+    if content_format != PRICED_CONTENT_FORMAT or not terms:
+        out.append("State the fees (a fixed fee, or an hourly rate and estimated hours) and fix a "
+                   "new version.")
+    if not (content.get("proposed_scope") or {}).get("scope_of_services"):
+        out.append("The scope of services is required.")
+    if terms and not terms.get("payment_terms"):
+        out.append("State the payment terms and fix a new version.")
+    return out
+
+
+def unsuitable_version_sources(session_factory, session, engagement_id: str,
+                               source_references: dict) -> list:
+    """Phase 232: ``[(item id, reason)]`` for the version's roadmap items that are not suitable now.
+
+    Reads only, with the same derived rule as the working draft (:func:`_suitability`). A version
+    never changes; whether its sources are still current is decided at every delivery act.
+    """
+    ids = list((source_references or {}).get("roadmap_item_ids") or [])
+    states = _source_state(session_factory, session, engagement_id,
+                           _roadmap(session, engagement_id), ids)
+    return [(i, SUITABILITY_TEXT[states[i][1]]) for i in ids if states[i][1] != "suitable"]
 
 
 def _proposal_dict(session_factory, session, artifact, engagement) -> dict:

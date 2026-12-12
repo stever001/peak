@@ -109,3 +109,19 @@ export async function fixProposalVersion(
       : `This draft is already fixed as version ${version.version_number}; no new version was created.`,
   };
 }
+
+/**
+ * Phase 232: prepare a release package for the proposal version the consultant reviewed. The API refuses an
+ * incomplete or older version and stale roadmap work. Approvals and release then use the shared package acts.
+ */
+export async function prepareProposalPackage(
+  engagementId: string, proposalId: string, versionId: string,
+): Promise<FormState> {
+  const res = await send(`/proposals/${encodeURIComponent(proposalId)}/packages`, { artifact_version_id: versionId });
+  if (!res.ok) return refusal(res);
+  const { package: pkg } = await res.json();
+  revalidatePath(`${proposalsPath(engagementId)}/${proposalId}`);
+  return {
+    success: pkg.created ? "Release package prepared for review." : "Nothing changed; the latest package already holds this version.",
+  };
+}

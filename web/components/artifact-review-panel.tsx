@@ -44,13 +44,13 @@ function Decision({ title, d }: { title: string; d: ApprovalDecision | null }) {
   );
 }
 
-function PackageRecord({ p }: { p: ReleasePackage }) {
+function PackageRecord({ p, noun }: { p: ReleasePackage; noun: string }) {
   return (
     <dl className="grid gap-4 sm:grid-cols-2">
       <div>
         <dt className="text-sm text-ink-muted">Prepared</dt>
         <dd className="mt-0.5">
-          {who(p.created_by)} <span className="text-ink-muted">· {when(p.created_at)} · report version {p.version_number}</span>
+          {who(p.created_by)} <span className="text-ink-muted">· {when(p.created_at)} · {noun} version {p.version_number}</span>
         </dd>
       </div>
       <div>
@@ -97,8 +97,8 @@ function RenditionLinks({ p }: { p: ReleasePackage }) {
 }
 
 /** What the signed-in consultant can do next on the latest package. The API enforces every rule. */
-function Controls({ p, engagementId, meId, leadId, leadName, options, internalTest }: {
-  p: ReleasePackage; engagementId: string; meId: string; leadId: string | null; leadName: string | null;
+function Controls({ p, reviewPath, meId, leadId, leadName, options, internalTest }: {
+  p: ReleasePackage; reviewPath: string; meId: string; leadId: string | null; leadName: string | null;
   options: ConsultantOption[];
   /** Phase 215: on an internal test engagement the Lead may also be the Final Approver. */
   internalTest: boolean;
@@ -112,7 +112,7 @@ function Controls({ p, engagementId, meId, leadId, leadName, options, internalTe
   if (p.state === "prepared") {
     if (!leadId) return <p className="text-sm text-ink-muted">An Admin must assign a consultant to this engagement; they give the Lead Consultant approval.</p>;
     if (meId !== leadId) return <p className="text-sm text-ink-muted">Awaiting the Lead Consultant, {leadName ?? "the assigned consultant"}.</p>;
-    return <DecisionForm action={leadDecision.bind(null, p.id, engagementId)} packageHash={p.package_hash} level="Lead Consultant" />;
+    return <DecisionForm action={leadDecision.bind(null, p.id, reviewPath)} packageHash={p.package_hash} level="Lead Consultant" />;
   }
   if (p.state === "lead_approved") {
     const canDesignate = meId === leadApprover || meId === leadId;
@@ -120,19 +120,19 @@ function Controls({ p, engagementId, meId, leadId, leadName, options, internalTe
     return (
       <div className="space-y-5">
         {canDesignate && (
-          <DesignateForm action={designateFinalApprover.bind(null, p.id, engagementId)} options={choices}
+          <DesignateForm action={designateFinalApprover.bind(null, p.id, reviewPath)} options={choices}
                          reassign={designee !== null} />
         )}
         {designee === null && !canDesignate && <p className="text-sm text-ink-muted">Awaiting Final Approver designation by the Lead Consultant.</p>}
         {designee !== null && (meId === designee
-          ? <DecisionForm action={finalDecision.bind(null, p.id, engagementId)} packageHash={p.package_hash} level="Final Approver" />
+          ? <DecisionForm action={finalDecision.bind(null, p.id, reviewPath)} packageHash={p.package_hash} level="Final Approver" />
           : <p className="text-sm text-ink-muted">Awaiting the Final Approver, {who(p.current_designation!.consultant)}.</p>)}
       </div>
     );
   }
   if (p.state === "final_approved") {
     if (meId === leadApprover || meId === p.final_decision?.by.id) {
-      return <ReleaseForm action={releasePackage.bind(null, p.id, engagementId)} packageHash={p.package_hash} />;
+      return <ReleaseForm action={releasePackage.bind(null, p.id, reviewPath)} packageHash={p.package_hash} />;
     }
     return <p className="text-sm text-ink-muted">Ready to release by the Lead approver or the Final Approver.</p>;
   }
@@ -140,6 +140,71 @@ function Controls({ p, engagementId, meId, leadId, leadName, options, internalTe
     return <p className="text-sm text-ink-muted">Rejected packages stay on record. Revise the working material, then prepare a new package.</p>;
   }
   return null;
+}
+
+/**
+ * The latest release package (its stored web page, rendition links, record and the next act) and the earlier
+ * packages. Shared by the Final Report and (Phase 232) proposals: the package chain is the same for both.
+ */
+export async function PackageHistory({ packages, reviewPath, noun, meId, lead, options, internalTest }: {
+  packages: ReleasePackage[]; reviewPath: string; noun: string; meId: string; lead: PersonRef | null;
+  options: ConsultantOption[]; internalTest: boolean;
+}) {
+  const [latest, ...earlier] = packages;
+  if (!latest) return null;
+  const webHtml = latest.hash_verified ? await getWebRendition(latest.id) : null;
+  return (
+    <>
+      <article className="space-y-4 rounded-peak border border-line p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold">Package {latest.package_number}</h3>
+          <Pill tone={STATE[latest.state].tone}>{STATE[latest.state].label}</Pill>
+        </div>
+        {!latest.hash_verified ? (
+          <p role="alert" className="rounded-peak border-l-4 border-attention bg-canvas px-4 py-3 text-sm">
+            This package&apos;s stored files or content no longer match their recorded hashes. It cannot be reviewed,
+            approved or released.
+          </p>
+        ) : (
+          <>
+            <div className="space-y-2">
+              <h4 className="font-semibold">Web page in this package</h4>
+              {/* The stored HTML itself, sandboxed: no script runs and nothing is re-rendered. */}
+              <iframe title={`Web page in package ${latest.package_number}`} srcDoc={webHtml ?? ""} sandbox=""
+                      className="h-[32rem] w-full rounded-peak border border-line bg-white" />
+            </div>
+            <RenditionLinks p={latest} />
+            {latest.client_problems.length > 0 && (
+              <div role="alert" className="rounded-peak border-l-4 border-attention bg-canvas px-4 py-3 text-sm">
+                <p className="font-medium">These renditions are not client-facing, so this package can&apos;t be approved or released:</p>
+                <ul className="mt-1 list-disc pl-5">{latest.client_problems.map((m) => <li key={m}>{m}</li>)}</ul>
+              </div>
+            )}
+          </>
+        )}
+        <PackageRecord p={latest} noun={noun} />
+        <Controls p={latest} reviewPath={reviewPath} meId={meId} leadId={lead?.id ?? null}
+                  leadName={lead?.name ?? null} options={options} internalTest={internalTest} />
+      </article>
+      {earlier.length > 0 && (
+        <details className="rounded-peak border border-line p-4">
+          <summary className="cursor-pointer font-medium">Earlier packages ({earlier.length})</summary>
+          <div className="mt-4 space-y-6">
+            {earlier.map((p) => (
+              <div key={p.id} className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold">Package {p.package_number}</h3>
+                  <Pill tone={STATE[p.state].tone}>{STATE[p.state].label}</Pill>
+                </div>
+                {p.hash_verified && <RenditionLinks p={p} />}
+                <PackageRecord p={p} noun={noun} />
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+    </>
+  );
 }
 
 /**
@@ -153,8 +218,7 @@ export async function ArtifactReviewPanel({ review, engagementId, meId, lead, op
   options: ConsultantOption[];
   internalTest?: boolean;
 }) {
-  const [latest, ...earlier] = review.packages;
-  const webHtml = latest?.hash_verified ? await getWebRendition(latest.id) : null;
+  const [latest] = review.packages;
   const prepare = prepareReleasePackage.bind(null, engagementId);
   return (
     <section className="peak-card mb-8 space-y-5" aria-labelledby="review-heading">
@@ -190,54 +254,8 @@ export async function ArtifactReviewPanel({ review, engagementId, meId, lead, op
               <SubmitVersionForm action={prepare} label="Prepare new package" />
             </div>
           )}
-          <article className="space-y-4 rounded-peak border border-line p-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold">Package {latest.package_number}</h3>
-              <Pill tone={STATE[latest.state].tone}>{STATE[latest.state].label}</Pill>
-            </div>
-            {!latest.hash_verified ? (
-              <p role="alert" className="rounded-peak border-l-4 border-attention bg-canvas px-4 py-3 text-sm">
-                This package&apos;s stored files or content no longer match their recorded hashes. It cannot be reviewed,
-                approved or released.
-              </p>
-            ) : (
-              <>
-                <div className="space-y-2">
-                  <h4 className="font-semibold">Web page in this package</h4>
-                  {/* The stored HTML itself, sandboxed: no script runs and nothing is re-rendered. */}
-                  <iframe title={`Web page in package ${latest.package_number}`} srcDoc={webHtml ?? ""} sandbox=""
-                          className="h-[32rem] w-full rounded-peak border border-line bg-white" />
-                </div>
-                <RenditionLinks p={latest} />
-                {latest.client_problems.length > 0 && (
-                  <div role="alert" className="rounded-peak border-l-4 border-attention bg-canvas px-4 py-3 text-sm">
-                    <p className="font-medium">These renditions are not client-facing, so this package can&apos;t be approved or released:</p>
-                    <ul className="mt-1 list-disc pl-5">{latest.client_problems.map((m) => <li key={m}>{m}</li>)}</ul>
-                  </div>
-                )}
-              </>
-            )}
-            <PackageRecord p={latest} />
-            <Controls p={latest} engagementId={engagementId} meId={meId} leadId={lead?.id ?? null}
-                      leadName={lead?.name ?? null} options={options} internalTest={internalTest} />
-          </article>
-          {earlier.length > 0 && (
-            <details className="rounded-peak border border-line p-4">
-              <summary className="cursor-pointer font-medium">Earlier packages ({earlier.length})</summary>
-              <div className="mt-4 space-y-6">
-                {earlier.map((p) => (
-                  <div key={p.id} className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-semibold">Package {p.package_number}</h3>
-                      <Pill tone={STATE[p.state].tone}>{STATE[p.state].label}</Pill>
-                    </div>
-                    {p.hash_verified && <RenditionLinks p={p} />}
-                    <PackageRecord p={p} />
-                  </div>
-                ))}
-              </div>
-            </details>
-          )}
+          <PackageHistory packages={review.packages} reviewPath={`/engagements/${engagementId}/final-report`}
+                          noun="report" meId={meId} lead={lead} options={options} internalTest={internalTest} />
         </>
       )}
     </section>

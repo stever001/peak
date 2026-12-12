@@ -618,6 +618,20 @@ export type FinalReportReview = {
   draft_matches_latest: boolean;
 };
 
+/** Phase 232: a proposal's release packages (the Phase 213 chain) and whether its latest version can be packaged. */
+export type ProposalReview = {
+  proposal_id: string;
+  engagement_id: string;
+  latest_version: { id: string; version_number: number; content_hash: string } | null;
+  can_prepare: boolean;
+  prepare_blockers: string[];
+  latest_package_matches_latest_version: boolean;
+  released_package_id: string | null;
+  packages: ReleasePackage[];
+  client_acceptance: false;
+  authorized_work: false;
+};
+
 /** The stored web rendition's exact HTML, for review. Never re-rendered. */
 export async function getWebRendition(packageId: string): Promise<string> {
   const res = await apiFetch(`/release-packages/${encodeURIComponent(packageId)}/web`);

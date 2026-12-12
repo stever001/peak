@@ -136,9 +136,11 @@ def schema_checks(tmp):
           == ["create_artifact", "create_artifact_version"]
           and rp.RUNTIME_TABLE_PERSISTENCE["artifacts"] == rp.APPEND_ONLY
           and rp.RUNTIME_TABLE_PERSISTENCE["artifact_versions"] == rp.APPEND_ONLY)
-    check("proposal is an artifact type; only the Final Report is releasable",
+    # Phase 232 made a proposal releasable, but only through a complete priced version; a draft
+    # proposal as built here (unpriced) is still refused by every package path (checked below).
+    check("proposal is an artifact type; the Final Report and (Phase 232) the proposal are releasable",
           artifacts.ARTIFACT_TYPES == ("final_report", "proposal")
-          and artifacts.RELEASABLE_ARTIFACT_TYPES == ("final_report",))
+          and artifacts.RELEASABLE_ARTIFACT_TYPES == ("final_report", "proposal"))
     cols = set(m.ProposalDraft.__table__.c.keys())
     check("no suitability, validity, status, price or approval column is stored",
           not any(re.search(r"suitab|valid|eligib|stale|price|fee|amount|approv|release|status$", c)
@@ -575,10 +577,12 @@ def app_checks(tmp):
     con.execute("DELETE FROM artifact_release_packages WHERE id = ?", (fp,))
     con.commit()
     con.close()
-    check("no proposal route exists for packages, approval, release, delivery or publication",
-          not [r.path for r in app.routes if "proposal" in getattr(r, "path", "")
-               and re.search(r"package|approv|release|publish|deliver|client|docx|accept|sign",
-                             r.path)])
+    # Phase 232 added GET/POST /proposals/{id}/packages; approvals and release use the shared
+    # /release-packages routes. Still nothing publishes, accepts or signs.
+    check("no proposal route publishes, accepts or signs; packages are the only delivery route",
+          [r.path for r in app.routes if "proposal" in getattr(r, "path", "")
+           and re.search(r"package|approv|release|publish|deliver|client|docx|accept|sign",
+                         r.path)] in ([], ["/proposals/{proposal_id}/packages"] * 2))
     check("proposal versions never carry approval state, and nothing is released",
           all(v["version_status"] == "versioned" for v in get(pid_)["versions"])
           and table("artifact_releases") == finals_before["artifact_releases"])
@@ -679,9 +683,10 @@ def static_checks():
     check("the workspace shows the internal-draft label",
           "delivery_status_label" in page and "delivery_status_label" in listing)
     # Fee and payment fields arrived in Phase 231 (its harness covers them).
-    check("the workspace offers no client delivery, download or approval",
+    # Client delivery arrived in Phase 232, in its own panel; the draft forms offer none.
+    check("the draft forms and listing offer no client delivery, download or approval",
           not re.search(r"\.docx|download|release-packages|lead-approval",
-                        page + listing + read("web/components/proposal-forms.tsx"), re.I))
+                        listing + read("web/components/proposal-forms.tsx"), re.I))
     check("the engagement page and roadmap link to the proposals",
           "/proposals" in read("web/app/(workspace)/engagements/[id]/page.tsx")
           and "/proposals" in read("web/app/(workspace)/engagements/[id]/roadmap/page.tsx"))
