@@ -450,6 +450,23 @@ def _create_from_recommendation(session_factory, engagement_id: str, data: dict,
     return _get_roadmap_item(session_factory, item_id)
 
 
+def _lock_item_engagement(session_factory, session, item_id: str) -> None:
+    """Phase 232: take the engagement row lock (``SELECT ... FOR UPDATE``; ignored by SQLite) as the
+    first statement of a roadmap item status change, as proposal writes and package acts do, so a
+    proposal's source-suitability recheck and the change never interleave. The item's engagement id
+    is immutable, so it is read in a separate session first."""
+    from sqlalchemy import select
+
+    from peak.db.models import Engagement, RoadmapItem
+
+    with session_factory() as s:
+        item = s.get(RoadmapItem, item_id)
+        engagement_id = item.engagement_id if item else None
+    if engagement_id is not None:
+        session.execute(select(Engagement.id).where(Engagement.id == engagement_id)
+                        .with_for_update())
+
+
 def decide_roadmap_item(session_factory, item_id: str, status: str, note,
                         consultant_id: str) -> Optional[dict]:
     """Record the client's position on a roadmap item. Accepting it authorizes nothing."""
@@ -459,6 +476,7 @@ def decide_roadmap_item(session_factory, item_id: str, status: str, note,
 
     note = _text(note, "Note")
     with session_factory() as session:
+        _lock_item_engagement(session_factory, session, item_id)
         item = session.get(RoadmapItem, item_id)
         if item is None:
             return None
@@ -496,6 +514,7 @@ def revise_roadmap_item(session_factory, item_id: str, data: dict,
     data = dict(data)
     rebind = data.pop("source_recommendation_revision_id", None)
     with session_factory() as session:
+        _lock_item_engagement(session_factory, session, item_id)
         old = session.get(RoadmapItem, item_id)
         if old is None:
             return None

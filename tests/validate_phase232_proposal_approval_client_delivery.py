@@ -397,6 +397,40 @@ def static_checks(ctx):
               "web/app/(workspace)/engagements/[id]/proposals/[proposalId]/page.tsx")
           and "delivery_status_label" in read(
               "web/app/(workspace)/engagements/[id]/proposals/[proposalId]/page.tsx"))
+    # Concurrency: each act that rechecks a proposal's currency, and each write that can change it
+    # (a newer version, a roadmap status, a recommendation revision), takes the engagement row lock
+    # as the first statement of its transaction. MySQL behaviour itself is not exercised here.
+    lock = r"(?:_lock_engagement\(session|_lock_item_engagement\(session_factory, session|_lock\(session|" \
+           r"session\.execute\(select\(Engagement\.id\))"
+    acts = {"peak/workspace/approvals.py": ("record_lead_decision", "designate_final_approver",
+                                            "record_final_decision", "release_package"),
+            "peak/workspace/proposals.py": ("create_proposal", "save_proposal_draft",
+                                            "fix_proposal_version"),
+            "peak/workspace/engagement_phases.py": ("decide_roadmap_item", "revise_roadmap_item",
+                                                    "_create_from_recommendation"),
+            "peak/workspace/consultant_recommendations.py": ("record_recommendation",)}
+    unlocked = []
+    for path, names in acts.items():
+        text = read(path)
+        for name in names:
+            body = re.search(rf"^def {name}\(.*?(?=^def |\Z)", text, re.M | re.S).group(0)
+            m = re.search(r"with session_factory\(\) as session:\n((?:\s*#.*\n)*)\s*(.*)", body)
+            # Phase 230 form: read the immutable engagement id, roll back, lock in a new transaction.
+            if not (m and re.match(lock, m.group(2))
+                    or re.search(r"session\.rollback\(\)\n\s*" + lock, body)):
+                unlocked.append(name)
+    store = re.search(r"^def _store_package\(.*?(?=^def |\Z)", src, re.M | re.S).group(0)
+    check("currency rechecks and the writes that change currency share the engagement lock, "
+          "taken first in the transaction",
+          unlocked == [] and re.search(r"with session_factory\(\) as session:\n\s*if engagement_id"
+                                       r" is not None:\n\s*_lock_engagement\(session", store)
+          is not None)
+    check("the recheck runs inside the locked transaction, before the approval or release is "
+          "written",
+          all(re.search(r"_require_proposal_current\(session_factory, session, version\)"
+                        r"[\s\S]*?_insert\(session", re.search(
+                            rf"^def {n}\(.*?(?=^def |\Z)", src, re.M | re.S).group(0))
+              for n in ("record_lead_decision", "record_final_decision", "release_package")))
     check("the Phase 232 target is in make validate",
           re.search(r"^validate: .*\bvalidate-phase232\b", read("Makefile"), re.M) is not None)
 

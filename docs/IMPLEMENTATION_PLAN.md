@@ -4717,7 +4717,9 @@ Proposal; implemented in the repository, not deployed. Baseline `782f0a0`. Recor
   latest complete priced version (scope, fees, payment terms). No migration, table, grant or pin
   change.
 - [x] Package preparation, both approvals and release recheck that the version is still the latest
-  and every roadmap source is still suitable.
+  and every roadmap source is still suitable, in the same transaction as the act, under the
+  engagement row lock that proposal, roadmap-item and recommendation writes also take first
+  (pre-cutover correction).
 - [x] Client-facing web and DOCX renditions from one block model of the stored content: identical
   text, exact fees, no identifiers, provenance, internal labels or approval history.
 - [x] Sequential Lead Consultant and Final Approver approvals bound to the exact package hash; a

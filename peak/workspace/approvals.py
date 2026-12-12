@@ -685,7 +685,10 @@ def _package_engagement_id(session_factory, package_id: str) -> Optional[str]:
 
 
 def _lock_engagement(session, engagement_id: str) -> None:
-    """Serialize designation and final decisions on one engagement (``SELECT ... FOR UPDATE``).
+    """Serialize package acts on one engagement (``SELECT ... FOR UPDATE``): preparation of a
+    proposal package, both decisions, designation and release. Proposal writes
+    (``proposals._lock``), roadmap item decisions and revisions, and recommendation revisions take
+    the same engagement row lock, so a proposal's currency recheck cannot interleave with them.
 
     Must be the **first** statement of the transaction: on MySQL/InnoDB the transaction's read
     snapshot is taken at its first consistent read, so every read after the lock sees whatever a
@@ -730,13 +733,20 @@ def record_lead_decision(session_factory, package_id: str, decision: str,
     """The Lead Consultant approves or rejects this exact package (AL15, AL20, AL43).
 
     ``reviewed_rendition`` records which rendition (web or DOCX) the Lead reviewed (AL51).
+
+    Phase 232: runs under the engagement lock, so a proposal's currency recheck and the decision
+    commit together; proposal, roadmap and recommendation writes take the same lock.
     """
     from peak.db.models import ArtifactApproval
 
     if decision not in DECISIONS:
         _refuse("invalid_field", "The decision must be approved or rejected.")
     note = _clean_note(note)
+    engagement_id = _package_engagement_id(session_factory, package_id)
+    if engagement_id is None:
+        return None
     with session_factory() as session:
+        _lock_engagement(session, engagement_id)  # first statement: currency checked at commit
         opened = _open_package(session, package_id)
         if opened is None:
             return None
@@ -862,10 +872,16 @@ def release_package(session_factory, package_id: str, package_hash_seen: Optiona
     """Record the release of a package both levels approved (AL25, AL46). No delivery happens.
 
     The released web and DOCX are the package's stored renditions; nothing is re-rendered.
+    Phase 232: runs under the engagement lock, like the decisions, so a proposal's currency recheck
+    and the release commit together.
     """
     from peak.db.models import ArtifactRelease
 
+    engagement_id = _package_engagement_id(session_factory, package_id)
+    if engagement_id is None:
+        return None
     with session_factory() as session:
+        _lock_engagement(session, engagement_id)  # first statement: currency checked at commit
         opened = _open_package(session, package_id)
         if opened is None:
             return None

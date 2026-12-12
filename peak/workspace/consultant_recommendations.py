@@ -104,9 +104,10 @@ def _state(session, engagement_id: str, kind: str, subject_id: str, read_options
 def record_recommendation(session_factory, engagement_id: str, data: dict,
                           consultant_id: str) -> Optional[dict]:
     """Record a consultant's recommendation for an eligible finding, or withdraw the current one."""
+    from sqlalchemy import select
     from sqlalchemy.exc import IntegrityError
 
-    from peak.db.models import ConsultantRecommendationRevision
+    from peak.db.models import ConsultantRecommendationRevision, Engagement
 
     unknown = set(data) - _FIELDS
     if unknown:
@@ -137,6 +138,10 @@ def record_recommendation(session_factory, engagement_id: str, data: dict,
 
     read_options = assessment_read_options(session_factory, engagement_id)
     with session_factory() as session:
+        # Phase 232: the engagement row lock first (ignored by SQLite), as proposal writes and package
+        # acts take it: a new revision can make a roadmap item's source no longer current.
+        session.execute(select(Engagement.id).where(Engagement.id == engagement_id)
+                        .with_for_update())
         engagement = _workspace_engagement(session, engagement_id)
         if engagement is None:
             return None

@@ -43,12 +43,34 @@ In addition, for a proposal (`approvals._require_proposal_current`):
 
 | Act | Rechecks |
 |---|---|
-| Prepare a package | The version is the proposal's **latest**; every roadmap item in its `source_references` is **suitable now**. This runs under the engagement row lock. |
+| Prepare a package | The version is the proposal's **latest**; every roadmap item in its `source_references` is **suitable now**. |
 | Lead approval, Final approval (when approving) | The same two checks. A rejection is always allowed. |
 | Release | The same two checks. |
 
 Refusal codes are `proposal_version_superseded` and `proposal_requires_reassessment`. Suitability is
 the Phase 230 rule (`unsuitable_version_sources`), derived at each act and never stored.
+
+### Concurrency (pre-cutover correction)
+
+Every recheck runs in the same transaction as the approval or release it guards. That transaction
+first takes the existing engagement row lock (`SELECT … FOR UPDATE` on `engagements`, the
+Phase 213/229/230 convention; SQLite ignores the clause). The writes that can change a proposal's
+currency take the same lock as the first statement of their transactions:
+
+| Lock holder | Already locked | Added before cutover |
+|---|---|---|
+| Package acts | Proposal package preparation, Final Approver designation, final decision | Lead decision, release |
+| Proposal writes | Create, save draft, fix version (a newer version) | — |
+| Roadmap writes | Item created from a recommendation | Item decision (accept, defer, decline), item revision (supersedes) |
+| Recommendation writes | — | A new recommendation revision or withdrawal, which can make a roadmap source no longer current |
+
+So a concurrent change either commits before the act's lock is granted, and the recheck sees it, or
+waits until the act commits. The lock is taken whether the decision approves or rejects, so a
+rejection is never refused for currency. For the Final Report, the Lead decision and release are now
+serialized per engagement like its final decision; its results and records are unchanged. The
+harness checks statically that each of these transactions starts with the lock and that the recheck
+precedes the insert. No new locking mechanism, table or grant: the runtime role already holds the
+UPDATE on `engagements` a locking read needs.
 
 ## Renditions (`peak.reports.proposal_document`)
 
@@ -175,10 +197,12 @@ preservation unchanged.
 
 ## Limitations
 
-- As in Phases 229–231, MySQL row-lock serialization is not demonstrated (SQLite harness). Package
-  preparation runs under the engagement lock. The approvals and release recheck currency without
-  that lock, except the final decision, which already holds it (Phase 213). The package-hash binding
-  and the unique keys remain the backstops.
+- As in Phases 229–231, MySQL row-lock serialization is designed but not empirically demonstrated
+  (SQLite harness; static lock-placement check only). The package-hash binding and the unique keys
+  remain the backstops.
+- A recommendation's currency also depends on the assessment's inputs (evidence, reviews,
+  observations). Those writers do not take the engagement lock, as in Phase 229, so a change to them
+  that commits during an approval or release is seen by the next act, not that one.
 - Rendition text equivalence is checked through extracted text, not visual layout.
 - Delivery to the client is outside Peak: a consultant downloads the released files. There is no
   client portal or sending.
