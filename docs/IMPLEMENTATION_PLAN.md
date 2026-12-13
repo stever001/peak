@@ -4782,13 +4782,12 @@ Proposal; CLOSED in production (2026-12-13). Implementation `3bc6ba9`; pin `1289
 
 ### Phase 234: Accepted proposal-to-authorized-work integration
 
-Proposal; implemented in the repository, not deployed (migration 031 not applied). Baseline
+Proposal; CLOSED in production (2026-12-13). Implementation `b84fb98`; pin `dd351d9`; baseline
 `ac3eefa`. Record:
 [`PHASE234_ACCEPTED_PROPOSAL_WORK_AUTHORIZATION.md`](PHASE234_ACCEPTED_PROPOSAL_WORK_AUTHORIZATION.md).
 
 - [x] Migration `031_proposal_work_authorizations`: one append-only table, unique per roadmap item
-  and per phase, one create-only action, no grant change. The verifier pin stays at 030 until the
-  migration is applied.
+  and per phase, one create-only action, no grant change.
 - [x] The Lead Consultant or an Administrator authorizes one roadmap item's phase from the
   acceptance in force of the current release. The item must be in the accepted version, accepted on
   the roadmap (never accepted for them) and still suitable. A planned phase is reused, or the one the
@@ -4801,8 +4800,18 @@ Proposal; implemented in the repository, not deployed (migration 031 not applied
 - [x] "Work authorized" is derived from records. An Authorized work panel shows items, phases,
   blockers, the deliberate act and history.
 - [x] `tests/validate_phase234_accepted_proposal_work_authorization.py` in `make validate`.
-- [ ] Production: preflight, apply 031, advance the verifier pin, deploy the API after the migration;
-  first-use acceptance.
+- [x] Production cutover:
+  - Migration 031 applied 2026-12-13 by the migration credential: 43 tables, the new table empty,
+    every other table unchanged apart from `alembic_version`, grants unchanged.
+  - Verifier pin 031 (`dd351d9`): 496/496 and 11/11, Phase 50 PASS.
+  - Manual Render API deploy `dep-dcf2mb3l550s73fopt2g` of `dd351d9`; Vercel `dd351d9` success.
+  - The work-authorization routes return 401 when logged out (404 before). Snapshots are kept in
+    the operator's private snapshot directory, outside Git.
+- [ ] First-use operational acceptance, deferred until the Lead or an Administrator first authorizes
+  work from a real recorded acceptance: exact provenance, phase reuse or creation, no tasks, replay
+  and conflict refusal, derived status. MySQL row-lock concurrency is not empirically demonstrated.
+  Earlier hand-authorized phases are not linked, and the phase page does not yet show provenance.
+  Authorized work rests on a consultant-recorded acceptance. No synthetic data.
 - [ ] Task generation, execution, billing, payment, portal and e-signature: not in scope.
 
 **Still to do:**
