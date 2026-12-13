@@ -405,7 +405,9 @@ support include:
 - **assessment / report**: the composed report (Contract C7), rendered as web and DOCX (§9);
 - **proposal for next phase**: Peak's proposal for a following engagement phase;
 - **accepted proposal**: the exact proposal version the client accepted, recorded against that
-  version. Acceptance is a client act. It is distinct from Peak's internal approval and release;
+  version. Acceptance is a client act. It is distinct from Peak's internal approval and release.
+  Phase 233 records it as an append-only `proposal_acceptances` row bound to the released package,
+  not as a new artifact type ([`PHASE233_CLIENT_PROPOSAL_ACCEPTANCE.md`](PHASE233_CLIENT_PROPOSAL_ACCEPTANCE.md));
 - **later milestone deliverables**: any further output that needs issued, stable content.
 
 All types follow §§3–12. Field-level content schemas per type are out of scope. They are defined
@@ -421,7 +423,7 @@ This document deliberately leaves the following to later, separately approved wo
 - persistence: tables, columns, migrations, writers and allowlist actions;
 - how Lead Consultant and Final Approver are assigned and mapped onto accounts (AL18);
 - withdrawing a released version without a replacement;
-- how client acceptance of a proposal is captured;
+- how client acceptance of a proposal is captured (since defined by Phase 233);
 - capsule identity and publication mechanics (planned `CAPSULE_PUBLICATION.md`);
 - retention periods for superseded and rejected versions. Until a retention policy says otherwise,
   versions are not deleted.

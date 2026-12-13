@@ -48,7 +48,7 @@ from peak import accounts, workspace
 from peak.workspace import (
     approvals, consultant_recommendations, discovery, engagement_phases, evidence_storage,
     observation_evidence, observation_reviews, peak_method_phases, phase_evidence, phase_work_record, proposals,
-    task_observations,
+    proposal_acceptance, task_observations,
 )
 
 SESSION_COOKIE = "peak_session"
@@ -320,6 +320,24 @@ class ProposalPackageIn(BaseModel):
     """Phase 232: prepare a release package for the proposal version the consultant reviewed."""
     model_config = ConfigDict(extra="forbid")
     artifact_version_id: str = Field(max_length=64)
+
+
+class ProposalAcceptanceIn(BaseModel):
+    """Phase 233: a consultant's record of the client's acceptance of a released proposal, a
+    correction of its details, or its voiding; naming the package hash and the current record they
+    were shown. Recording acceptance authorizes no work."""
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["accept", "correct", "void"]
+    release_package_id: Optional[str] = Field(default=None, max_length=64)
+    package_hash: str = Field(max_length=64)
+    current_acceptance_id: Optional[str] = Field(max_length=64)
+    accepted_by_name: Optional[str] = Field(default=None, max_length=400)
+    accepted_by_capacity: Optional[str] = Field(default=None, max_length=400)
+    accepted_on: Optional[str] = Field(default=None, max_length=10)
+    acceptance_method: Optional[Literal["signed_agreement", "email_confirmation",
+                                        "written_confirmation"]] = None
+    supporting_reference: Optional[str] = Field(default=None, max_length=4000)
+    reason: Optional[str] = Field(default=None, max_length=4000)
 
 
 class PhaseIn(BaseModel):
@@ -1003,6 +1021,22 @@ def create_app(
                                  me: dict = Depends(current_consultant)):
         return {"package": _workspace_call(approvals.prepare_proposal_package, session_factory,
                                            proposal_id, body.artifact_version_id, me["id"])}
+
+    # --- Phase 233: client acceptance of a released proposal (recorded; authorizes no work) -----
+
+    @app.get("/proposals/{proposal_id}/acceptance")
+    def proposals_acceptance(proposal_id: str, _: dict = Depends(current_consultant)):
+        return {"acceptance": _workspace_call(proposal_acceptance.get_acceptance, session_factory,
+                                              proposal_id)}
+
+    @app.post("/proposals/{proposal_id}/acceptance")
+    def proposals_acceptance_record(proposal_id: str, body: ProposalAcceptanceIn,
+                                    me: dict = Depends(current_consultant)):
+        """Append one acceptance record. An exact replay returns ``recorded: false`` and writes
+        nothing. Creates no phase, task or roadmap decision."""
+        return {"acceptance": _workspace_call(proposal_acceptance.record_acceptance,
+                                              session_factory, proposal_id,
+                                              body.model_dump(), me["id"])}
 
     # --- Phase 206: internal assessment (read-only, derived; any authenticated consultant) ------
 

@@ -125,3 +125,38 @@ export async function prepareProposalPackage(
     success: pkg.created ? "Release package prepared for review." : "Nothing changed; the latest package already holds this version.",
   };
 }
+
+/**
+ * Phase 233: record the client's acceptance of the released package shown (or correct or void the acceptance in
+ * force), naming the package hash and the current record the consultant was shown. The API checks the release,
+ * the hash, who may record, and conflicts. Recording acceptance authorizes no work.
+ */
+export async function recordProposalAcceptance(
+  engagementId: string, proposalId: string, action: "accept" | "correct" | "void",
+  releasePackageId: string, packageHash: string, currentAcceptanceId: string | null,
+  _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  const details = action === "void" ? {} : {
+    accepted_by_name: text(formData, "accepted_by_name"),
+    accepted_by_capacity: text(formData, "accepted_by_capacity"),
+    accepted_on: text(formData, "accepted_on"),
+    acceptance_method: text(formData, "acceptance_method") || null,
+    supporting_reference: text(formData, "supporting_reference"),
+  };
+  if (action === "accept" && formData.get("confirm") !== "yes") {
+    return { error: "Confirm that the client accepted this released proposal before recording it." };
+  }
+  const res = await send(`/proposals/${encodeURIComponent(proposalId)}/acceptance`, {
+    action, release_package_id: releasePackageId, package_hash: packageHash,
+    current_acceptance_id: currentAcceptanceId, ...details,
+    reason: action === "accept" ? null : text(formData, "reason"),
+  });
+  if (!res.ok) return refusal(res);
+  const { acceptance } = await res.json();
+  revalidatePath(`${proposalsPath(engagementId)}/${proposalId}`);
+  if (!acceptance.recorded) return { success: "Nothing changed; this record is already the current one." };
+  return {
+    success: action === "accept" ? "Client acceptance recorded. No work is authorized by it."
+      : action === "correct" ? "Correction recorded. The earlier record is kept." : "Acceptance voided. The earlier records are kept.",
+  };
+}

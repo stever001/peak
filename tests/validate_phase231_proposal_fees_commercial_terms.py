@@ -268,9 +268,11 @@ def app_checks(tmp):
             refused = exc.code == "artifact_not_releasable"
     check("the release guard refuses a proposal without a complete version",
           refused and artifacts.RELEASABLE_ARTIFACT_TYPES == ("final_report", "proposal"))
-    check("no invoice, payment, acceptance, signature, tax or discount route exists for proposals",
+    # Phase 233 added /proposals/{id}/acceptance (a recorded client acceptance, not a signature).
+    check("no invoice, payment, signature, tax or discount route exists for proposals",
           not [r.path for r in app.routes if "proposal" in getattr(r, "path", "")
-               and re.search(r"invoice|payment|accept|sign|tax|discount", r.path)])
+               and re.search(r"invoice|payment|accept|sign|tax|discount", r.path)
+               and r.path != "/proposals/{proposal_id}/acceptance"])
     check("nothing was packaged, approved or released",
           q("SELECT COUNT(*) FROM artifact_release_packages") == [(0,)]
           and q("SELECT COUNT(*) FROM artifact_approvals") == [(0,)]
@@ -282,7 +284,8 @@ def static_checks():
     src = read("peak/workspace/proposals.py")
     versions = sorted(f for f in os.listdir(os.path.join(REPO_ROOT, "alembic", "versions"))
                       if f.endswith(".py"))
-    check("no new migration: 029 is still the latest", versions[-1].startswith("029_"))
+    check("no new migration: 029 is still the latest (Phase 233 later added 030)",
+          [v for v in versions if v[:3] > "029"] in ([], ["030_proposal_acceptances.py"]))
     from peak.db import models as m
 
     check("no new table or column: proposal_drafts keeps its Phase 230 columns",

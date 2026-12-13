@@ -394,10 +394,11 @@ def static_checks():
     print("\n[7. static]")
     later = {f for f in os.listdir(os.path.join(REPO_ROOT, "alembic", "versions"))
              if f.endswith(".py") and f[:3] > "026"}
-    check("Phase 227 adds no migration (the later ones are Phase 228's 027, Phase 229's 028 and "
-          "Phase 230's 029)",
+    check("Phase 227 adds no migration (the later ones are Phase 228's 027, Phase 229's 028, "
+          "Phase 230's 029 and Phase 233's 030)",
           later <= {"027_consultant_recommendation_revisions.py",
-                    "028_roadmap_item_recommendation_source.py", "029_proposal_drafts.py"})
+                    "028_roadmap_item_recommendation_source.py", "029_proposal_drafts.py",
+                    "030_proposal_acceptances.py"})
     check("no new table, allowlist action or write in the report path",
           not any(re.search(r"_require_allowed|session\.add|\.commit\(", read(p))
                   for p in ("peak/reports/internal_assessment.py", "peak/reports/final_report.py",

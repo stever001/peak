@@ -647,6 +647,9 @@ def get_proposal_review(session_factory, proposal_id: str) -> Optional[dict]:
         engagement = session.get(Engagement, artifact.engagement_id)
         packages = [_chain_dict(session, _load(session, p.id))
                     for p in _packages(session, artifact.id)]
+        from .proposal_acceptance import _active, _records
+
+        accepted = _active(_records(session, artifact.id)) is not None
     released = [p for p in packages if p["state"] == "released"]
     return {
         "proposal_id": proposal_id, "engagement_id": artifact.engagement_id,
@@ -661,8 +664,9 @@ def get_proposal_review(session_factory, proposal_id: str) -> Optional[dict]:
         "released_package_id": released[0]["id"] if released else None,
         "packages": packages,
         # Release approves the proposal for delivery to the client. It is not acceptance and
-        # authorizes no work.
-        "client_acceptance": False, "authorized_work": False,
+        # authorizes no work. Phase 233: a consultant may record the client's acceptance
+        # separately; that authorizes no work either.
+        "client_acceptance": accepted, "authorized_work": False,
     }
 
 

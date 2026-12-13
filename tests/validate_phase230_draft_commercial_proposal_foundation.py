@@ -120,9 +120,10 @@ def schema_checks(tmp):
     body = src.split('"""', 2)[2].lower()
     check("the migration writes no data", "insert" not in body and "execute(" not in body)
     check("029 revises 028", f'down_revision = "{PREVIOUS}"' in src)
-    check("029 is the only migration after 028",
+    check("029 is the only migration after 028 except Phase 233's 030",
           sorted(v for v in os.listdir(os.path.join(REPO_ROOT, "alembic/versions"))
-                 if v.endswith(".py") and v[:3] > "028") == [f"{REVISION}.py"])
+                 if v.endswith(".py") and v[:3] > "028") == [f"{REVISION}.py",
+                                                             "030_proposal_acceptances.py"])
     check("the production verifier pin is 029, moved only after 029 was applied to production",
           f'EXPECTED_ALEMBIC_HEAD = "{REVISION}"' in read("tools/production_mysql_collation_verify.py"))
     actions = [a for (t, a) in allowlist.WORKSPACE_WRITE_COLUMNS if t == TABLE]
@@ -578,11 +579,16 @@ def app_checks(tmp):
     con.commit()
     con.close()
     # Phase 232 added GET/POST /proposals/{id}/packages; approvals and release use the shared
-    # /release-packages routes. Still nothing publishes, accepts or signs.
-    check("no proposal route publishes, accepts or signs; packages are the only delivery route",
-          [r.path for r in app.routes if "proposal" in getattr(r, "path", "")
-           and re.search(r"package|approv|release|publish|deliver|client|docx|accept|sign",
-                         r.path)] in ([], ["/proposals/{proposal_id}/packages"] * 2))
+    # /release-packages routes. Phase 233 added GET/POST /proposals/{id}/acceptance, which records
+    # the client's acceptance of a released proposal. Still nothing publishes or signs.
+    check("no proposal route publishes or signs; packages and recorded acceptance are the only "
+          "later routes",
+          sorted(r.path for r in app.routes if "proposal" in getattr(r, "path", "")
+                 and re.search(r"package|approv|release|publish|deliver|client|docx|accept|sign",
+                               r.path))
+          in ([], ["/proposals/{proposal_id}/packages"] * 2,
+              ["/proposals/{proposal_id}/acceptance"] * 2
+              + ["/proposals/{proposal_id}/packages"] * 2))
     check("proposal versions never carry approval state, and nothing is released",
           all(v["version_status"] == "versioned" for v in get(pid_)["versions"])
           and table("artifact_releases") == finals_before["artifact_releases"])

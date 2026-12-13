@@ -57,6 +57,8 @@ EXPECTED_TABLES = [
     "observation_lead_reviews", "consultant_recommendation_revisions",
     # Phase 230
     "proposal_drafts",
+    # Phase 233
+    "proposal_acceptances",
 ]
 
 # Tables that are deliberately NOT governed engagement records and so carry no governance/audit

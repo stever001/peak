@@ -628,8 +628,61 @@ export type ProposalReview = {
   latest_package_matches_latest_version: boolean;
   released_package_id: string | null;
   packages: ReleasePackage[];
-  client_acceptance: false;
+  /** Phase 233: whether a consultant-recorded client acceptance is in force. */
+  client_acceptance: boolean;
   authorized_work: false;
+};
+
+/** Phase 233: one append-only record of a client's acceptance of a released proposal. */
+export type AcceptanceRecord = {
+  id: string;
+  record_number: number;
+  action: "accept" | "correct" | "void";
+  supersedes_acceptance_id: string | null;
+  release_package_id: string;
+  release_id: string;
+  artifact_version_id: string;
+  package_number: number | null;
+  version_number: number | null;
+  content_hash: string;
+  package_hash: string;
+  accepted_by_name: string | null;
+  accepted_by_capacity: string | null;
+  accepted_on: string | null;
+  acceptance_method: string | null;
+  acceptance_method_label: string | null;
+  supporting_reference: string | null;
+  reason: string | null;
+  verification_status: "consultant_recorded";
+  recorded_by: PersonRef;
+  recorded_at: string | null;
+  /** Whether the record concerns the proposal's current release. */
+  for_current_release: boolean;
+};
+
+/** Phase 233: a proposal's client-acceptance state and its full record history (newest first). */
+export type ProposalAcceptanceState = {
+  proposal_id: string;
+  engagement_id: string;
+  current_release: {
+    release_package_id: string; package_number: number; version_number: number; release_id: string;
+    package_hash: string; released_at: string | null;
+  } | null;
+  current_acceptance_id: string | null;
+  acceptance: AcceptanceRecord | null;
+  history: AcceptanceRecord[];
+  can_record: boolean;
+  record_blockers: string[];
+  authorized_consultant_ids: string[];
+  status: {
+    released: boolean;
+    client_acceptance_recorded: boolean;
+    acceptance_applies_to_current_release: boolean;
+    work_authorized: false;
+  };
+  verification_text: string;
+  no_work_authorized_text: string;
+  methods: Record<string, string>;
 };
 
 /** The stored web rendition's exact HTML, for review. Never re-rendered. */

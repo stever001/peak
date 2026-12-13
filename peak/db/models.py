@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Optional
 
 from sqlalchemy import (
-    JSON, Boolean, CheckConstraint, DateTime, Index, Integer, LargeBinary, Numeric, String, Text,
+    JSON, Boolean, CheckConstraint, Date, DateTime, Index, Integer, LargeBinary, Numeric, String, Text,
     UniqueConstraint,
 )
 from sqlalchemy import event, false as sa_false, func, true as sa_true
@@ -1624,6 +1624,85 @@ def _refuse_bulk_proposal_draft_change(state):
         raise PermissionError("proposal_drafts rows are immutable: no update or delete.")
 
 
+# --- Phase 233: a client's acceptance of a released proposal, as recorded by a consultant --------
+
+
+class ProposalAcceptance(Base, GovernanceMixin, AuditMixin):
+    """One deliberate record about a proposal's client acceptance. Insert-only.
+
+    Phase 233. Every row binds the exact released package it concerns: the package, its release,
+    the version and both hashes. ``action`` is ``accept`` (the client accepted that released
+    proposal), ``correct`` (the current acceptance's details were recorded wrongly) or ``void`` (the
+    current acceptance was recorded in error). Records of one proposal are numbered; the highest is
+    current and earlier ones stay as history. ``verification_status`` is always
+    ``consultant_recorded``: a consultant states what the client did; no signature is verified.
+    Acceptance authorizes no work.
+    """
+
+    __tablename__ = "proposal_acceptances"
+    __table_args__ = (
+        CheckConstraint("record_number >= 1", name="ck_proposal_acceptances_number"),
+        CheckConstraint("action IN ('accept', 'correct', 'void')",
+                        name="ck_proposal_acceptances_action"),
+        CheckConstraint(
+            "(action = 'void' AND accepted_by_name IS NULL AND accepted_by_capacity IS NULL "
+            "AND accepted_on IS NULL AND acceptance_method IS NULL "
+            "AND supporting_reference IS NULL) OR "
+            "(action <> 'void' AND accepted_by_name IS NOT NULL "
+            "AND accepted_by_capacity IS NOT NULL AND accepted_on IS NOT NULL "
+            "AND acceptance_method IS NOT NULL AND supporting_reference IS NOT NULL)",
+            name="ck_proposal_acceptances_details"),
+        CheckConstraint("(action = 'accept' AND reason IS NULL) OR "
+                        "(action <> 'accept' AND reason IS NOT NULL)",
+                        name="ck_proposal_acceptances_reason"),
+        CheckConstraint("acceptance_method IS NULL OR acceptance_method IN "
+                        "('signed_agreement', 'email_confirmation', 'written_confirmation')",
+                        name="ck_proposal_acceptances_method"),
+        CheckConstraint("verification_status = 'consultant_recorded'",
+                        name="ck_proposal_acceptances_verification"),
+        # Two records made from the same current record cannot both become current.
+        UniqueConstraint("artifact_id", "record_number", name="uq_proposal_acceptances_number"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: pacc_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    engagement_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    artifact_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    record_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(String(16), nullable=False)
+    supersedes_acceptance_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    artifact_version_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    release_package_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    release_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    content_hash: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    package_hash: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    # Free text written by the consultant (ordinary text: no binary collation, like interviewee_name).
+    accepted_by_name: Mapped[Optional[str]] = mapped_column(String(200))
+    accepted_by_capacity: Mapped[Optional[str]] = mapped_column(String(200))
+    accepted_on = mapped_column(Date)
+    acceptance_method: Mapped[Optional[str]] = mapped_column(String(32))
+    supporting_reference: Mapped[Optional[str]] = mapped_column(Text)
+    reason: Mapped[Optional[str]] = mapped_column(Text)
+    verification_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    recorded_by_consultant_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+
+
+def _refuse_proposal_acceptance_change(mapper, connection, target):
+    raise PermissionError("proposal_acceptances rows are immutable: no update or delete.")
+
+
+event.listen(ProposalAcceptance, "before_update", _refuse_proposal_acceptance_change)
+event.listen(ProposalAcceptance, "before_delete", _refuse_proposal_acceptance_change)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _refuse_bulk_proposal_acceptance_change(state):
+    if (state.is_update or state.is_delete) and any(
+            m.class_ is ProposalAcceptance for m in state.all_mappers):
+        raise PermissionError("proposal_acceptances rows are immutable: no update or delete.")
+
+
 # Convenience list of all model classes (used by tooling/validation).
 ALL_MODELS = [
     Client,
@@ -1666,4 +1745,5 @@ ALL_MODELS = [
     ObservationLeadReview,
     ConsultantRecommendationRevision,
     ProposalDraft,
+    ProposalAcceptance,
 ]

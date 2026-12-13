@@ -368,17 +368,20 @@ def final_report_checks(ctx):
 def static_checks(ctx):
     print("\n[7. boundaries and static]")
     app = ctx["app"]
-    check("no acceptance, signature, e-mail, payment, invoice, phase or public-link route for "
-          "proposals",
+    # Phase 233 later added /proposals/{id}/acceptance: a recorded client acceptance, still with
+    # no signature, e-mail, payment, phase, public link or work authorization.
+    check("no signature, e-mail, payment, invoice, phase or public-link route for proposals",
           not [r.path for r in app.routes if "proposal" in getattr(r, "path", "")
                and re.search(r"accept|sign|email|mail|payment|invoice|phase|task|public|share|"
-                             r"portal|authoriz", r.path)])
+                             r"portal|authoriz", r.path)
+               and r.path != "/proposals/{proposal_id}/acceptance"])
     check("exactly two new proposal routes; approvals use the existing release-package routes",
           sorted({r.path for r in app.routes if "/proposals/{proposal_id}/packages" in
                   getattr(r, "path", "")}) == ["/proposals/{proposal_id}/packages"])
     versions = sorted(f for f in os.listdir(os.path.join(REPO_ROOT, "alembic", "versions"))
                       if f.endswith(".py"))
-    check("no migration: 029 is still the latest", versions[-1].startswith("029_"))
+    check("no migration in Phase 232: 029 is the latest before Phase 233's 030",
+          [v for v in versions if v[:3] > "029"] in ([], ["030_proposal_acceptances.py"]))
     doc = read("peak/reports/proposal_document.py")
     check("the proposal renderer composes nothing: no database, model or float",
           not re.search(r"^\s*(?:from|import)\s+peak\.db|anthropic|openai|\bfloat\(", doc, re.M)

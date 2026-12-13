@@ -4743,7 +4743,32 @@ Proposal; CLOSED in production (2026-12-13). Implementation `f7c4214`, concurren
   proposal packages is being approved or released (the packet writers do not take the engagement
   lock). Operational restriction only; enforcement is deferred.
 - [ ] Client acceptance, signatures, e-mail delivery, billing, payment collection, phase creation
-  and work authorization: not in scope.
+  and work authorization: not in scope. (Recorded client acceptance followed in Phase 233.)
+
+### Phase 233: Client agreement and acceptance
+
+Proposal; implemented in the repository, not deployed (migration 030 not applied). Baseline
+`b526809`. Record:
+[`PHASE233_CLIENT_PROPOSAL_ACCEPTANCE.md`](PHASE233_CLIENT_PROPOSAL_ACCEPTANCE.md).
+
+- [x] Migration `030_proposal_acceptances`: one append-only table, one create-only action, no grant
+  change. The verifier pin stays at 029 until the migration is applied.
+- [x] A consultant records the client's acceptance of the proposal's current release. It is bound
+  to the exact package, release, version and hashes, with representative, capacity, date, method,
+  supporting reference, consultant and time, and marked consultant-recorded rather than a verified
+  signature.
+- [x] Only the Lead Consultant or an approver of the release may record. Unreleased, superseded,
+  foreign and wrong-hash packages are refused. An exact replay writes nothing, and stale or
+  conflicting requests are refused. Every write takes the engagement lock first.
+- [x] Corrections and voids are new records with reasons. History is immutable, and an acceptance is
+  never moved to a revised proposal.
+- [x] The delivery panel separates released, client acceptance recorded and work authorized (always
+  no).
+- [x] `tests/validate_phase233_client_proposal_acceptance.py` in `make validate`.
+- [ ] Production: apply 030, advance the verifier pin, deploy the API and then the web; first-use
+  acceptance.
+- [ ] Signatures, document storage, e-mail, billing, payment collection, phase creation and work
+  authorization: not in scope.
 
 **Still to do:**
 

@@ -194,6 +194,11 @@ EXACT_CLASS = {
     # observation) and what it does (author or withdraw) are closed vocabularies (CHECK-constrained).
     "subject_kind": GOVERNED_ENUM,
     "action": GOVERNED_ENUM,
+    # Phase 233 proposal acceptances: how the client accepted is a closed vocabulary
+    # (CHECK-constrained); who accepted and in what capacity are the consultant's free text.
+    "acceptance_method": GOVERNED_ENUM,
+    "accepted_by_name": ORDINARY_TEXT,
+    "accepted_by_capacity": ORDINARY_TEXT,
 }
 
 #: Suffix/substring patterns, applied in order when no exact name matches.

@@ -70,6 +70,9 @@ RUNTIME_TABLE_PERSISTENCE = {
     "consultant_recommendation_revisions": APPEND_ONLY,
     # A draft proposal's saved working state: create-only, a newer save supersedes (Phase 230).
     "proposal_drafts": APPEND_ONLY,
+    # A client's acceptance of a released proposal, as recorded: create-only, a newer record
+    # (correction or void) supersedes (Phase 233).
+    "proposal_acceptances": APPEND_ONLY,
     # Consultant accounts are created by ``peak.accounts``. The only update (an Admin password
     # reset) runs as the migration credential, never the runtime.
     "consultants": APPEND_ONLY,

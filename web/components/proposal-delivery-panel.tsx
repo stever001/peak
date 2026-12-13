@@ -2,8 +2,9 @@ import { prepareProposalPackage } from "@/app/proposal-actions";
 import { PackageHistory } from "@/components/artifact-review-panel";
 import { SubmitVersionForm } from "@/components/artifact-review-forms";
 import { InternalTestBadge } from "@/components/internal-test-badge";
+import { ProposalAcceptancePanel } from "@/components/proposal-acceptance-panel";
 import { Pill } from "@/components/work-plan-parts";
-import type { ConsultantOption, PersonRef, ProposalReview } from "@/lib/api";
+import type { ConsultantOption, PersonRef, ProposalAcceptanceState, ProposalReview } from "@/lib/api";
 
 /**
  * Phase 232: review and client delivery of a commercial proposal, through the same release packages as the Final
@@ -12,9 +13,9 @@ import type { ConsultantOption, PersonRef, ProposalReview } from "@/lib/api";
  * releases. The released files are available here to signed-in consultants only; nothing is sent to anyone.
  * Release is not client acceptance and authorizes no work.
  */
-export async function ProposalDeliveryPanel({ review, engagementId, meId, lead, options, internalTest }: {
-  review: ProposalReview; engagementId: string; meId: string; lead: PersonRef | null;
-  options: ConsultantOption[]; internalTest: boolean;
+export async function ProposalDeliveryPanel({ review, acceptance, engagementId, meId, lead, options, internalTest }: {
+  review: ProposalReview; acceptance: ProposalAcceptanceState | null; engagementId: string; meId: string;
+  lead: PersonRef | null; options: ConsultantOption[]; internalTest: boolean;
 }) {
   const latest = review.latest_version;
   const [latestPackage] = review.packages;
@@ -39,6 +40,11 @@ export async function ProposalDeliveryPanel({ review, engagementId, meId, lead, 
         <p className="rounded-peak bg-canvas px-4 py-3 text-sm font-medium">
           A package of this proposal is released for client delivery. Its files are kept exactly as approved.
         </p>
+      )}
+
+      {/* Phase 233: shown once a release exists (or an acceptance was ever recorded). */}
+      {acceptance && (acceptance.current_release || acceptance.history.length > 0) && (
+        <ProposalAcceptancePanel acceptance={acceptance} engagementId={engagementId} meId={meId} />
       )}
 
       {!review.can_prepare ? (

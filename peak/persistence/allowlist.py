@@ -281,6 +281,15 @@ WORKSPACE_WRITE_COLUMNS = {
     ("proposal_drafts", "create_proposal_draft"):
         frozenset({"id", "client_id", "engagement_id", "artifact_id", "draft_number",
                    "draft_content", "saved_by_consultant_id"}),
+    # Phase 233: a consultant's record of a client's acceptance of a released proposal, a correction
+    # of its details, or its voiding. Create-only; a newer record supersedes it.
+    ("proposal_acceptances", "create_proposal_acceptance"):
+        frozenset({"id", "client_id", "engagement_id", "artifact_id", "record_number", "action",
+                   "supersedes_acceptance_id", "artifact_version_id", "release_package_id",
+                   "release_id", "content_hash", "package_hash", "accepted_by_name",
+                   "accepted_by_capacity", "accepted_on", "acceptance_method",
+                   "supporting_reference", "reason", "verification_status",
+                   "recorded_by_consultant_id"}),
 }
 
 #: Columns the workspace path may never write: governance, classification, review/audit, and
@@ -378,6 +387,9 @@ assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COL
 #: Phase 230: a proposal draft save is create-only; a newer save supersedes it.
 assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COLUMNS
            if table == "proposal_drafts")
+#: Phase 233: an acceptance record is create-only; a newer record supersedes it.
+assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COLUMNS
+           if table == "proposal_acceptances")
 assert not any(cols & (ROADMAP_ITEM_FRAMING_COLUMNS | PHASE_TASK_FRAMING_COLUMNS)
                for (table, action), cols in WORKSPACE_WRITE_COLUMNS.items()
                if table in ENGAGEMENT_PHASE_RECORD_TABLES and not action.startswith("create_"))
