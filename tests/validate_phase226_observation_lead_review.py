@@ -138,7 +138,8 @@ def schema_checks(tmp):
     check("the review service imports no model client and writes no other table",
           not re.search(r"anthropic|openai|peak\.agents|\bllm\b", src, re.I)
           and set(re.findall(r'_require_allowed\("(\w+)"', src)) == {TABLE}
-          and "update(" not in src and "delete(" not in src)
+          # Phase 232: the engagement row lock (with_for_update) is a locking read, not a write.
+          and not re.search(r"(?<!with_for_)update\(", src) and "delete(" not in src)
 
 
 # --------------------------------------------------------------------------- 2. the rule

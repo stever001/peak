@@ -408,7 +408,12 @@ def static_checks(ctx):
                                             "fix_proposal_version"),
             "peak/workspace/engagement_phases.py": ("decide_roadmap_item", "revise_roadmap_item",
                                                     "_create_from_recommendation"),
-            "peak/workspace/consultant_recommendations.py": ("record_recommendation",)}
+            "peak/workspace/consultant_recommendations.py": ("record_recommendation",),
+            # Recommendation eligibility and provenance: the Lead review, and the observation text
+            # it approved (only a text change can end eligibility; links, trace and new
+            # observations cannot).
+            "peak/workspace/observation_reviews.py": ("record_lead_review",),
+            "peak/workspace/discovery.py": ("update_observation",)}
     unlocked = []
     for path, names in acts.items():
         text = read(path)
@@ -419,6 +424,11 @@ def static_checks(ctx):
             if not (m and re.match(lock, m.group(2))
                     or re.search(r"session\.rollback\(\)\n\s*" + lock, body)):
                 unlocked.append(name)
+    upd = re.search(r"^def update_observation\(.*?(?=^def |\Z)", read("peak/workspace/discovery.py"),
+                    re.M | re.S).group(0)
+    if not re.search(r'if "observation_text" in values:[\s\S]*?session\.rollback\(\)\n\s*'
+                     + lock, upd):
+        unlocked.append("update_observation (text change)")
     store = re.search(r"^def _store_package\(.*?(?=^def |\Z)", src, re.M | re.S).group(0)
     check("currency rechecks and the writes that change currency share the engagement lock, "
           "taken first in the transaction",

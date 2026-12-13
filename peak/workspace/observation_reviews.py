@@ -113,10 +113,16 @@ def get_lead_review(session_factory, observation_id: str,
 
 def record_lead_review(session_factory, observation_id: str, data: dict,
                        consultant_id: str) -> Optional[dict]:
-    """The Lead approves this observation for internal reliance, at a reliability, or declines it."""
+    """The Lead approves this observation for internal reliance, at a reliability, or declines it.
+
+    Phase 232: a review decides whether the observation can support a recommendation, and so whether
+    a roadmap item proposed from one is still suitable for a proposal. The write therefore takes the
+    engagement row lock first, as proposal approval and release do.
+    """
+    from sqlalchemy import select
     from sqlalchemy.exc import IntegrityError
 
-    from peak.db.models import DiscoveryObservation, ObservationLeadReview
+    from peak.db.models import DiscoveryObservation, Engagement, ObservationLeadReview
 
     unknown = set(data) - _FIELDS
     if unknown:
@@ -136,6 +142,13 @@ def record_lead_review(session_factory, observation_id: str, data: dict,
         observation = session.get(DiscoveryObservation, observation_id)
         if observation is None:
             return None
+        # Read the immutable engagement id, roll back, and lock as the new transaction's first
+        # statement (the Phase 230 form; ignored by SQLite).
+        engagement_id = observation.engagement_id
+        session.rollback()
+        session.execute(select(Engagement.id).where(Engagement.id == engagement_id)
+                        .with_for_update())
+        observation = session.get(DiscoveryObservation, observation_id)
         engagement = _workspace_engagement(session, observation.engagement_id)
         if engagement is None:
             return None

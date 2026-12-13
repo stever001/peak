@@ -841,6 +841,20 @@ def update_observation(session_factory, observation_id: str, data: dict,
         existing = session.get(DiscoveryObservation, observation_id)
         if existing is None:
             return None
+        if "observation_text" in values:
+            # Phase 232: the text is the statement a Lead review approved, so changing it can end a
+            # recommendation's eligibility and a proposal's source suitability. Read the immutable
+            # engagement id, roll back, and take the engagement row lock as the new transaction's
+            # first statement, as proposal approval and release do (ignored by SQLite).
+            from sqlalchemy import select
+
+            from peak.db.models import Engagement
+
+            engagement_id = existing.engagement_id
+            session.rollback()
+            session.execute(select(Engagement.id).where(Engagement.id == engagement_id)
+                            .with_for_update())
+            existing = session.get(DiscoveryObservation, observation_id)
         _workspace_engagement(session, existing.engagement_id)
         _require_question(session, values.get("question_id"), existing.engagement_id)
         if values:

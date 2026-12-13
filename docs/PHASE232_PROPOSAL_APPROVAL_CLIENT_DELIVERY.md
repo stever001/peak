@@ -63,6 +63,21 @@ currency take the same lock as the first statement of their transactions:
 | Proposal writes | Create, save draft, fix version (a newer version) | — |
 | Roadmap writes | Item created from a recommendation | Item decision (accept, defer, decline), item revision (supersedes) |
 | Recommendation writes | — | A new recommendation revision or withdrawal, which can make a roadmap source no longer current |
+| Recommendation eligibility (Phase 226/227) | — | An observation Lead review (decides eligibility; part of the provenance); an observation edit that changes its text (the statement the review approved). Other observation edits are not locked. |
+
+**Eligibility-changing writes reviewed.** A consultant recommendation is current only while the
+assessment selects it: its finding must be eligible, and its statement and provenance must be
+unchanged. For observation findings, which are the only kind the runtime API can create, these
+depend only on the observation text and its Lead reviews, both locked above. The other writes were
+checked and left unlocked because they cannot change eligibility:
+
+- creating an observation (unreviewed, so never eligible);
+- linking evidence to an observation (not provenance);
+- editing an observation's category, question or effort fields (the trace only);
+- interview sessions, answers and questions (the trace only).
+
+Engagement row updates (assignment, North Star, internal-test deletion) already conflict with the
+lock itself.
 
 So a concurrent change either commits before the act's lock is granted, and the recheck sees it, or
 waits until the act commits. The lock is taken whether the decision approves or rejects, so a
@@ -200,9 +215,15 @@ preservation unchanged.
 - As in Phases 229–231, MySQL row-lock serialization is designed but not empirically demonstrated
   (SQLite harness; static lock-placement check only). The package-hash binding and the unique keys
   remain the backstops.
-- A recommendation's currency also depends on the assessment's inputs (evidence, reviews,
-  observations). Those writers do not take the engagement lock, as in Phase 229, so a change to them
-  that commits during an approval or release is seen by the next act, not that one.
+- **Remaining unprotected path.** Evidence references, review records and source ingestion records
+  also feed the assessment's evidence-based findings. They are written only by the offline packet
+  processor (`peak/orchestration/packet_processor.py`, through `peak/db/evidence_writer.py`,
+  `review_writer.py` and `source_ingestion_writer.py`), never by the consultant API, and those
+  writers do not take the engagement lock. A consultant recommendation is only ever written against
+  an eligible finding, and an evidence-based finding's eligibility can still change through that
+  offline path. Such a change, if it commits during an approval or release, is seen by the next act,
+  not that one. Running the packet processor against an engagement with a proposal under approval
+  is an operator decision outside the workspace.
 - Rendition text equivalence is checked through extracted text, not visual layout.
 - Delivery to the client is outside Peak: a consultant downloads the released files. There is no
   client portal or sending.
