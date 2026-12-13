@@ -82,9 +82,11 @@ def schema_checks(tmp):
     check("the migration writes no data and revises 029",
           "insert" not in body and "execute(" not in body
           and f'down_revision = "{PREVIOUS}"' in src)
-    check("the production verifier pin is 030, moved only after 030 was applied to production",
-          f'EXPECTED_ALEMBIC_HEAD = "{REVISION}"'
-          in read("tools/production_mysql_collation_verify.py"))
+    from _schema_history import verifier_head_at_or_after
+
+    check("the production verifier pin is 030 or a later applied head (031 since Phase 234)",
+          verifier_head_at_or_after(REPO_ROOT, read("tools/production_mysql_collation_verify.py"),
+                                    REVISION))
     check("one create-only allowlist action; append-only (no UPDATE grant)",
           [a for (t, a) in allowlist.WORKSPACE_WRITE_COLUMNS if t == TABLE]
           == ["create_proposal_acceptance"]
