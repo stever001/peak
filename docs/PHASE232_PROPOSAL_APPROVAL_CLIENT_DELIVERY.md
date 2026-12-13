@@ -210,6 +210,20 @@ proposal packages until the API is deployed. Checks:
 `/healthz` 200, the proposal and release-package routes 401 when logged out, schema 029, and
 preservation unchanged.
 
+## Deferred governance item: offline packet ingestion during proposal approval
+
+**Operational restriction (deferred; not enforced by Peak).** Do not run the offline packet
+processor (evidence references, review records, source ingestion records) for an engagement while
+a proposal package of that engagement is being approved or released. Run it before preparing the
+package or after the release; if it ran, recheck the proposal (prepare a new package if the review
+shows a blocker).
+
+**Why.** Those writes can change the eligibility of an evidence-based finding, and so whether a
+roadmap source is still suitable. They do not take the engagement lock that proposal approval and
+release hold (see Limitations). Enforcing the restriction, for example by locking the packet
+writers or making ingestion check for open proposal packages, is deferred to a later governance
+phase.
+
 ## Limitations
 
 - As in Phases 229–231, MySQL row-lock serialization is designed but not empirically demonstrated

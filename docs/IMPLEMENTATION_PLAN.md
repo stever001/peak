@@ -4729,7 +4729,12 @@ Proposal; implemented in the repository, not deployed. Baseline `782f0a0`. Recor
   (signed-in consultants only); the Final Report panel shares the package history component.
 - [x] `tests/validate_phase232_proposal_approval_client_delivery.py` in `make validate`.
 - [ ] Production cutover (Render API and Vercel; no migration or pin change) and first-use
-  acceptance.
+  acceptance. Read-only preflight for `d862360` passed on 2026-12-13: health 200, head 029,
+  41 tables, verifier 462/462 and 11/11, Phase 50 PASS, grants unchanged, every table identical to
+  the Phase 231 post-deploy snapshot, Vercel `d862360` success.
+- [ ] Deferred governance: do not run offline packet ingestion for an engagement while one of its
+  proposal packages is being approved or released (the packet writers do not take the engagement
+  lock). Operational restriction only; enforcement is deferred.
 - [ ] Client acceptance, signatures, e-mail delivery, billing, payment collection, phase creation
   and work authorization: not in scope.
 
