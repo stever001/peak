@@ -4,9 +4,10 @@ Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `b526809`. Builds on
 [`PHASE232_PROPOSAL_APPROVAL_CLIENT_DELIVERY.md`](PHASE232_PROPOSAL_APPROVAL_CLIENT_DELIVERY.md) and
 [`ARTIFACT_LIFECYCLE.md`](ARTIFACT_LIFECYCLE.md) §13 ("accepted proposal").
 
-**Status: implemented in the repository; not deployed.** It adds migration
-`030_proposal_acceptances`, which is **not applied to production**. The production verifier pin stays
-at 029 until the migration is applied.
+**Status: CLOSED in production (2026-12-13)**, with first-use operational acceptance deferred (see
+*Production cutover and closure*). Implementation `3bc6ba9`. Migration `030_proposal_acceptances`
+was applied to production on 2026-12-13, and the verifier pin was moved to 030 in `1289255`. Render
+API live at `1289255`.
 
 ## Outcome
 
@@ -179,7 +180,7 @@ Earlier harnesses updated for the intended change:
 - Phases 230, 231 and 232 accept the acceptance route in their route boundary checks. Signature,
   e-mail, payment and authorization routes are still refused.
 
-## Deployment (not performed)
+## Deployment (performed 2026-12-13; record below)
 
 1. Read-only preflight; then apply `030_proposal_acceptances` with the migration credential (no
    grant change).
@@ -203,3 +204,86 @@ Earlier harnesses updated for the intended change:
   modelled.
 - A recorded acceptance does not block later revisions or releases of the proposal. It simply stays
   bound to its own release.
+
+## Production cutover and closure (2026-12-13)
+
+**Status: complete. Phase 233 is CLOSED in production**, with first-use operational acceptance
+deferred (below). The migration, pin and deploy were done as planned. There was no grant or
+configuration change. No acceptance or other record was created in production; no synthetic data.
+
+**Preflight (read-only, 2026-12-13T04:31Z).**
+- The repository was clean at `3bc6ba9`, with HEAD equal to `origin/main`. `/healthz` returned 200
+  three times.
+- The API was still `ed0c799`: `/proposals/{id}/acceptance` returned 404 and the package routes 401.
+- Head `029`, 41 base tables. Verifier 462/462 and 11/11, 0 at risk, no warnings.
+  - It was run from a temporary worktree at `b526809`, because the Phase 233 models already expect
+    42 tables. The worktree was then removed.
+- Phase 50 PASS.
+- All 41 tables and the runtime grants were identical to the Phase 232 post-deploy snapshot (file
+  SHA-256 `e2f52c4a…8e93`; table-data digest `64d8644e…bb`, recomputed).
+
+**Migration (2026-12-13T04:31:45Z).**
+- `029_proposal_drafts → 030_proposal_acceptances` applied by the migration credential under the
+  production guard (`PEAK_ALEMBIC_TARGET=production` with both confirmations); exit 0.
+- Head `030`, 42 base tables, and `proposal_acceptances` created empty.
+- Every pre-existing table is identical to the preflight snapshot apart from the `alembic_version`
+  row. The `proposal_drafts` and `roadmap_items` structures are unchanged.
+- Grants are unchanged: SELECT and INSERT schema-wide, plus the existing table-level UPDATEs. The
+  runtime holds no UPDATE or DELETE on the new table.
+- Verifier at 030 (pin commit `1289255`): 42 tables, 478/478 governed columns (the committed model's
+  count; the new table adds 16), 11/11 idempotency boundaries, 0 at risk, no warnings. Phase 50 PASS.
+
+**Release (as read from Render by the operator).**
+- Render API `peak-consultant-api`, deploy `dep-dcf22jc0916s739kd73g` of
+  `12892557bae3cc5e521db99316899e64185b1437`, replacing `dep-dcf0aodg1s2s73907iqg` (`ed0c799`).
+- Started 2026-12-13T04:38:37Z, finished 04:39:37Z, status **Live**. Auto-Deploy off.
+- Startup was normal with repeated health checks returning 200. Logs through 04:40:16Z show
+  0 errors, 0 warnings and 0 critical events.
+- The migration preceded the deploy, as required: the API reads the new table on the proposal review.
+
+**Post-deploy checks (read-only, 2026-12-13T04:41Z).**
+- `/healthz` 200 on three consecutive requests.
+- Logged out, `GET` and `POST /proposals/{id}/acceptance` now return 401 (404 before). The other
+  proposal routes, the package routes, the Final Report and the release-package routes (record,
+  DOCX, release) return 401. An unknown route returns 404.
+- The Render deployment of `1289255` and the Vercel production deployment of `1289255` are both
+  `success`.
+- Head `030`, 42 base tables. Verifier 478/478 and 11/11, 0 at risk, no warnings. Phase 50 PASS.
+- Grants are identical to the preflight snapshot.
+- `proposal_acceptances` has 0 rows. All 41 pre-existing tables are identical to the preflight
+  snapshot apart from `alembic_version`, and all 42 match the post-migration capture.
+
+**Operational snapshots.** These are kept outside Git, in the operator's private snapshot directory
+(directory 700, files 600), in the Phase 230 format.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_233_preflight.json` (head 029, 41 tables) | 2026-12-13T04:31:19Z | `5e26c7d7a0cb8c093df5a1536a0947e99ccecc76d79a6877cd96db8e7d1425c8` | `64d8644ed1ff7c1e0bfe8cc3e0983e5e6fc41b4a5de9de673d14764504e0d3bb` |
+| `prod_snapshot_233_postdeploy.json` (head 030, 42 tables) | 2026-12-13T04:41:41Z | `774d8dd8e28d94422dfdcbb612fe5c5e9f3705161acdf42d1c81a59ab204d1c7` | `70a7e4d56474ebfce0dfbf24626c90e958a17d69ebac2130430ebd2c63906966` |
+
+The digest changed only through the `alembic_version` row and the new empty table.
+
+**Deferred first-use acceptance.** This is not unfinished implementation. The behaviour is built and
+validated offline (`make validate-phase233`). Production has no released proposal, so there is no
+acceptance to record yet. When a consultant first records a real client's acceptance, confirm that:
+- the record binds the exact current release (package, release, version and both hashes) with the
+  representative, capacity, date, method, reference, consultant and time;
+- only the Lead Consultant or an approver of that release can record it;
+- a replay writes nothing, and a conflicting or stale request is refused;
+- corrections and voids append with reasons and the history is intact;
+- the screen shows Released, Client acceptance recorded and Work authorized: No, and no phase, task
+  or roadmap item changes.
+
+**Consultant-recorded, not verified client agreement.** A record is the consultant's statement of
+the client's confirmation (`verification_status = consultant_recorded`, the only value allowed). It
+is not an independently verified client agreement or signature. Peak verifies no signature, holds no
+client document and does not confirm the representative's authority. Any contractual reliance must
+rest on the document named in the supporting reference, outside Peak.
+
+**Limitations at closure.**
+- MySQL row-lock serialization of acceptance writes against releases and other proposal writes is
+  designed but not demonstrated empirically. The SQLite harness ignores the engagement row lock and
+  checks only where the lock is placed. The unique `(artifact_id, record_number)` key and the
+  current-record check remain the backstops.
+- Render details are as read by the operator. Render and Vercel environment settings were not
+  inspected directly, and no change was made to them.

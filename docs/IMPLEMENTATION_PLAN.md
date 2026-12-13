@@ -4747,12 +4747,12 @@ Proposal; CLOSED in production (2026-12-13). Implementation `f7c4214`, concurren
 
 ### Phase 233: Client agreement and acceptance
 
-Proposal; implemented in the repository, not deployed (migration 030 not applied). Baseline
+Proposal; CLOSED in production (2026-12-13). Implementation `3bc6ba9`; pin `1289255`; baseline
 `b526809`. Record:
 [`PHASE233_CLIENT_PROPOSAL_ACCEPTANCE.md`](PHASE233_CLIENT_PROPOSAL_ACCEPTANCE.md).
 
 - [x] Migration `030_proposal_acceptances`: one append-only table, one create-only action, no grant
-  change. The verifier pin stays at 029 until the migration is applied.
+  change.
 - [x] A consultant records the client's acceptance of the proposal's current release. It is bound
   to the exact package, release, version and hashes, with representative, capacity, date, method,
   supporting reference, consultant and time, and marked consultant-recorded rather than a verified
@@ -4765,8 +4765,18 @@ Proposal; implemented in the repository, not deployed (migration 030 not applied
 - [x] The delivery panel separates released, client acceptance recorded and work authorized (always
   no).
 - [x] `tests/validate_phase233_client_proposal_acceptance.py` in `make validate`.
-- [ ] Production: apply 030, advance the verifier pin, deploy the API and then the web; first-use
-  acceptance.
+- [x] Production cutover:
+  - Migration 030 applied 2026-12-13 by the migration credential: 42 tables, the new table empty,
+    every other table unchanged apart from `alembic_version`, grants unchanged.
+  - Verifier pin 030 (`1289255`): 478/478 and 11/11, Phase 50 PASS.
+  - Manual Render API deploy `dep-dcf22jc0916s739kd73g` of `1289255`; Vercel `1289255` success.
+  - The acceptance routes return 401 when logged out (404 before). Snapshots are kept in the
+    operator's private snapshot directory, outside Git.
+- [ ] First-use operational acceptance, deferred until a consultant records a real client's
+  acceptance: exact release binding, authorization, replay and conflict refusal, correction and void
+  history, and work authorized shown as no. MySQL row-lock concurrency is not empirically
+  demonstrated. A record is consultant-recorded, not an independently verified client agreement. No
+  synthetic data.
 - [ ] Signatures, document storage, e-mail, billing, payment collection, phase creation and work
   authorization: not in scope.
 
