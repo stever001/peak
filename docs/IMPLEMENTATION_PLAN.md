@@ -4710,7 +4710,8 @@ Proposal; CLOSED in production (2026-12-12). Implementation `ef9fd2b`; baseline 
 
 ### Phase 232: Proposal approval and client delivery
 
-Proposal; implemented in the repository, not deployed. Baseline `782f0a0`. Record:
+Proposal; CLOSED in production (2026-12-13). Implementation `f7c4214`, concurrency corrections
+`6fcef22` and `d862360`; baseline `782f0a0`. Record:
 [`PHASE232_PROPOSAL_APPROVAL_CLIENT_DELIVERY.md`](PHASE232_PROPOSAL_APPROVAL_CLIENT_DELIVERY.md).
 
 - [x] Proposals are releasable through the unchanged Phase 213 release packages, only for the
@@ -4728,10 +4729,16 @@ Proposal; implemented in the repository, not deployed. Baseline `782f0a0`. Recor
 - [x] Proposal workspace panel for preparation, approval, release and the stored renditions
   (signed-in consultants only); the Final Report panel shares the package history component.
 - [x] `tests/validate_phase232_proposal_approval_client_delivery.py` in `make validate`.
-- [ ] Production cutover (Render API and Vercel; no migration or pin change) and first-use
-  acceptance. Read-only preflight for `d862360` passed on 2026-12-13: health 200, head 029,
-  41 tables, verifier 462/462 and 11/11, Phase 50 PASS, grants unchanged, every table identical to
-  the Phase 231 post-deploy snapshot, Vercel `d862360` success.
+- [x] Production cutover (deployment only; no migration, pin or grant change):
+  - Manual Render API deploy `dep-dcf0aodg1s2s73907iqg` of `ed0c799` (code-identical to `d862360`),
+    live 2026-12-13; Vercel `ed0c799` success.
+  - Head 029, 41 base tables, verifier 462/462 and 11/11, Phase 50 PASS, grants unchanged.
+  - All tables are identical to the Phase 231 post-deploy snapshot. The new package routes return
+    401 when logged out (404 before). The post-deploy snapshot is kept in the operator's private
+    snapshot directory, outside Git.
+- [ ] First-use acceptance, deferred until a consultant delivers a real proposal: packaging,
+  renditions, both approvals, release, currency refusals, controlled downloads and the Final
+  Report unaffected. MySQL row-lock concurrency is not empirically demonstrated. No synthetic data.
 - [ ] Deferred governance: do not run offline packet ingestion for an engagement while one of its
   proposal packages is being approved or released (the packet writers do not take the engagement
   lock). Operational restriction only; enforcement is deferred.

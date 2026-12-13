@@ -4,8 +4,11 @@ Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `782f0a0`. Builds on
 [`PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md`](PHASE231_PROPOSAL_FEES_COMMERCIAL_TERMS.md) and the
 Phase 213 release packages ([`ARTIFACT_LIFECYCLE.md`](ARTIFACT_LIFECYCLE.md) §5–§7).
 
-**Status: implemented in the repository; not deployed.** There is no migration and no schema
-change. Production stays at head `029` with the verifier pin at 029.
+**Status: CLOSED in production (2026-12-13)**, with first-use approval and release acceptance
+deferred (see *Production cutover and closure*). Implementation `f7c4214`, with the pre-cutover
+concurrency corrections `6fcef22` and `d862360`. There is no migration and no schema change, so
+production stays at head `029` with the verifier pin at 029. Render API live at `ed0c799`
+(code-identical to `d862360`).
 
 ## Outcome
 
@@ -201,7 +204,7 @@ Earlier harnesses updated for the intended change:
 - **Phase 231:** the guard refuses a proposal without a complete version, and the route check
   excludes package routes.
 
-## Deployment
+## Deployment (performed 2026-12-13; record below)
 
 There is no migration, verifier-pin or grant change: a manual Render API deploy and the Vercel web.
 The two can be deployed in either order. Against an older API, `GET /proposals/{id}/packages` returns
@@ -243,3 +246,80 @@ phase.
   client portal or sending.
 - A released proposal stays released when a roadmap source later becomes unsuitable. The recheck
   guards approval and release, not the historical record.
+
+## Production cutover and closure (2026-12-13)
+
+**Status: complete. Phase 232 is CLOSED in production**, with first-use approval and release
+acceptance deferred (below). This was a deployment only: no migration, verifier-pin, grant or
+configuration change. No proposal, package, approval, release or other record was created in
+production; no synthetic data.
+
+**Preflight (read-only, 2026-12-13T02:22Z, before the deploy).**
+- The repository was clean at `d862360`, with HEAD equal to `origin/main`.
+- `/healthz` 200 three times. The API was still `ef9fd2b`: `/proposals/{id}/packages` returned 404,
+  and the existing proposal, Final Report and release-package routes returned 401 when logged out.
+- Head `029`, 41 base tables. Verifier 462/462 and 11/11, 0 at risk, no warnings. Phase 50 PASS.
+  Grants were identical to the Phase 231 post-deploy snapshot.
+- All 41 tables matched that snapshot (file SHA-256 `2c6dbe31…b0b1`; table-data digest
+  `64d8644e…bb`, recomputed).
+- Vercel had deployed `d862360` automatically on push (`success`). Against the Phase 231 API the
+  proposal page showed no delivery panel (the review route returned 404), as designed.
+- The deferred governance item below was recorded in the docs-only commit `ed0c799`, which became
+  the deployed commit.
+
+**Release (as read from Render by the operator).**
+- Render API `peak-consultant-api`, deploy `dep-dcf0aodg1s2s73907iqg` of
+  `ed0c7996a5d67876fc5e8195bbc350a67507a8f7`, replacing `dep-dceps4afngtc73dsq36g` (`ef9fd2b`).
+- Started 2026-12-13T02:39:29Z, finished 02:40:16Z, status **Live**. Auto-Deploy off.
+- Startup was normal with repeated health checks returning 200. Logs through 03:29:08Z show
+  0 errors, 0 warnings and 0 critical events.
+
+**Post-deploy checks (read-only, 2026-12-13T03:30Z).**
+- `/healthz` 200 on three consecutive requests.
+- Logged out, `GET` and `POST /proposals/{id}/packages` now return 401 (404 before the deploy). The
+  other proposal routes, the Final Report and its package route, and every release-package route
+  (record, web, DOCX, Lead approval, final approval, release) return 401. An unknown route
+  returns 404.
+- The Render deployment of `ed0c799` and the Vercel production deployment of `ed0c799` are both
+  `success`.
+- Head `029`, 41 base tables. Verifier 462/462 and 11/11, 0 at risk, no warnings. Phase 50 PASS.
+- Grants are identical to the Phase 231 post-deploy snapshot.
+- All 41 tables are identical to that snapshot in count, checksum, creation time, engine and
+  collation. The table-data digest is unchanged at `64d8644e…bb`, and the `proposal_drafts` and
+  `roadmap_items` structures are unchanged.
+- Row counts: `proposal_drafts` 0; `artifacts`, `artifact_versions`, `artifact_release_packages`
+  and `artifact_approvals` 2 each; `artifact_releases` 1. These are the existing Final Report
+  records, unchanged.
+
+**Operational snapshot.** This is kept outside Git, in the operator's private snapshot directory
+(directory 700, file 600), in the Phase 230 format. No preflight snapshot was saved: nothing changed
+between the Phase 231 post-deploy capture and this one.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_232_postdeploy.json` (head 029, 41 tables) | 2026-12-13T03:30:29Z | `e2f52c4ab72709f73dceeae0efaa034b85f2badf2295caa82ccbe1df5bfc8e93` | `64d8644ed1ff7c1e0bfe8cc3e0983e5e6fc41b4a5de9de673d14764504e0d3bb` |
+
+**Deferred first-use acceptance.** This is not unfinished implementation. The behaviour is built and
+validated offline (`make validate-phase232`). Production has no proposal, so there is nothing to
+package or approve yet. When a consultant first delivers a real proposal, confirm that:
+- the delivery panel lists the blockers for an incomplete version, and a complete latest version
+  can be packaged;
+- the stored web page and DOCX show the same content, exact fees, the estimate qualification for
+  hourly pricing, and no identifiers, internal labels or approval history;
+- the Lead Consultant approves, a different designated Final Approver approves the same package
+  hash, and release is recorded;
+- a newer version or a source that is no longer suitable refuses approval and release, while a
+  rejection stays possible;
+- the released files download only for signed-in consultants, and the Final Report flow is
+  unaffected.
+
+**Limitations at closure.**
+- MySQL row-lock serialization of proposal approval and release against proposal, roadmap,
+  recommendation and observation-review writes is designed but not demonstrated empirically. The
+  SQLite harness ignores the engagement row lock and checks only where the lock is placed. The
+  package-hash binding and the unique keys remain the backstops.
+- **Operational restriction (deferred governance item, above).** Do not run offline packet
+  ingestion for an engagement while one of its proposal packages is being approved or released.
+  Its evidence, review and source writes do not take the engagement lock. Enforcement is deferred.
+- Render details are as read by the operator. Render and Vercel environment settings were not
+  inspected directly, and no change was made to them.
