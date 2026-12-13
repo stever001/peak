@@ -124,8 +124,11 @@ def schema_checks(tmp):
           sorted(v for v in os.listdir(os.path.join(REPO_ROOT, "alembic/versions"))
                  if v.endswith(".py") and v[:3] > "028") == [f"{REVISION}.py",
                                                              "030_proposal_acceptances.py"])
-    check("the production verifier pin is 029, moved only after 029 was applied to production",
-          f'EXPECTED_ALEMBIC_HEAD = "{REVISION}"' in read("tools/production_mysql_collation_verify.py"))
+    from _schema_history import verifier_head_at_or_after
+
+    check("the production verifier pin is 029 or a later applied head (030 since Phase 233)",
+          verifier_head_at_or_after(REPO_ROOT, read("tools/production_mysql_collation_verify.py"),
+                                    REVISION))
     actions = [a for (t, a) in allowlist.WORKSPACE_WRITE_COLUMNS if t == TABLE]
     check("the allowlist has one create-only action for it", actions == ["create_proposal_draft"])
     check("runtime classification is append_only (no UPDATE grant)",
