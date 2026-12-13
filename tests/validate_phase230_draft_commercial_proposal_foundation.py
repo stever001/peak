@@ -120,10 +120,11 @@ def schema_checks(tmp):
     body = src.split('"""', 2)[2].lower()
     check("the migration writes no data", "insert" not in body and "execute(" not in body)
     check("029 revises 028", f'down_revision = "{PREVIOUS}"' in src)
-    check("029 is the only migration after 028 except Phase 233's 030",
+    check("029 is the only migration after 028 except Phase 233's 030 and Phase 234's 031",
           sorted(v for v in os.listdir(os.path.join(REPO_ROOT, "alembic/versions"))
                  if v.endswith(".py") and v[:3] > "028") == [f"{REVISION}.py",
-                                                             "030_proposal_acceptances.py"])
+                                                             "030_proposal_acceptances.py",
+                                                             "031_proposal_work_authorizations.py"])
     from _schema_history import verifier_head_at_or_after
 
     check("the production verifier pin is 029 or a later applied head (030 since Phase 233)",

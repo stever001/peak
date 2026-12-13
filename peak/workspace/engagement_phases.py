@@ -669,10 +669,6 @@ def _phase_for_work(session, phase_id: str, allowed=("authorized",)):
 def authorize_phase(session_factory, phase_id: str, data: dict, actor_id: str,
                     actor_role: Optional[str]) -> Optional[dict]:
     """Record that the client separately agreed to this phase. A human act, Lead or Admin only."""
-    from sqlalchemy import update
-
-    from peak.db.models import EngagementPhase
-
     unknown = set(data) - {"authorization_basis", "authorization_reference"}
     if unknown:
         raise WorkspaceError("invalid_field", f"Not an authorization field: {sorted(unknown)[0]}")
@@ -689,12 +685,23 @@ def authorize_phase(session_factory, phase_id: str, data: dict, actor_id: str,
         if actor_role != ASSIGNMENT_ROLE and actor_id != engagement.assigned_consultant_id:
             raise WorkspaceError("lead_or_admin_required",
                                  "Only the engagement's Lead or an Admin records authorization.")
-        _require_allowed("engagement_phases", "record_phase_authorization", values)
-        session.execute(update(EngagementPhase).where(EngagementPhase.id == phase.id,
-                                                      EngagementPhase.status == "planned")
-                        .values(**values))
+        record_authorization(session, phase.id, values)
         session.commit()
     return get_phase(session_factory, phase_id)
+
+
+def record_authorization(session, phase_id: str, values: dict) -> int:
+    """The one planned-to-authorized update of a phase, in the caller's transaction. Returns the
+    number of rows changed (0 when the phase is no longer planned). Used by :func:`authorize_phase`
+    and by Phase 234's authorization from an accepted proposal (``proposal_work``)."""
+    from sqlalchemy import update
+
+    from peak.db.models import EngagementPhase
+
+    _require_allowed("engagement_phases", "record_phase_authorization", values)
+    return session.execute(update(EngagementPhase).where(EngagementPhase.id == phase_id,
+                                                         EngagementPhase.status == "planned")
+                           .values(**values)).rowcount
 
 
 def complete_phase(session_factory, phase_id: str, consultant_id: str) -> Optional[dict]:

@@ -73,6 +73,8 @@ RUNTIME_TABLE_PERSISTENCE = {
     # A client's acceptance of a released proposal, as recorded: create-only, a newer record
     # (correction or void) supersedes (Phase 233).
     "proposal_acceptances": APPEND_ONLY,
+    # A phase authorized from a recorded client acceptance: create-only provenance (Phase 234).
+    "proposal_work_authorizations": APPEND_ONLY,
     # Consultant accounts are created by ``peak.accounts``. The only update (an Admin password
     # reset) runs as the migration credential, never the runtime.
     "consultants": APPEND_ONLY,

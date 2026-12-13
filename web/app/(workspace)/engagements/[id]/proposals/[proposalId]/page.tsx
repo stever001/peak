@@ -8,7 +8,7 @@ import { DeliveryLabel, ProposalContentView } from "@/components/proposal-view";
 import { Pill } from "@/components/work-plan-parts";
 import {
   apiFetch, apiGet, requireConsultant, type ConsultantOption, type Engagement, type Proposal,
-  type ProposalAcceptanceState, type ProposalReview,
+  type ProposalAcceptanceState, type ProposalReview, type ProposalWorkState,
 } from "@/lib/api";
 import { formatDate } from "@/lib/labels";
 import { ROADMAP_ORIGIN_LABELS, ROADMAP_STATUS_LABELS } from "@/lib/phase-setup";
@@ -21,11 +21,12 @@ const SUMMARY = "inline-flex min-h-touch cursor-pointer items-center font-medium
  * deliberately fix a version for internal review. The working draft is never client-facing. Phase 232: a complete
  * fixed version can be packaged, approved and released for client delivery in the panel below the preview.
  * Phase 233: the client's acceptance of a release can be recorded there too; it authorizes no work.
+ * Phase 234: from that acceptance, the Lead or an Admin deliberately authorizes work, one phase at a time.
  */
 export default async function ProposalPage(props: PageProps<"/engagements/[id]/proposals/[proposalId]">) {
   const me = await requireConsultant();
   const { id, proposalId } = await props.params;
-  const [{ proposal: p }, delivery, accepted, { engagement }, { consultants }] = await Promise.all([
+  const [{ proposal: p }, delivery, accepted, work, { engagement }, { consultants }] = await Promise.all([
     apiGet<{ proposal: Proposal }>(`/proposals/${encodeURIComponent(proposalId)}`),
     // Null while an API without Phase 232 is live (404): the page then shows no delivery panel.
     apiFetch(`/proposals/${encodeURIComponent(proposalId)}/packages`)
@@ -33,6 +34,9 @@ export default async function ProposalPage(props: PageProps<"/engagements/[id]/p
     // Null while an API without Phase 233 is live (404): the delivery panel then shows no acceptance section.
     apiFetch(`/proposals/${encodeURIComponent(proposalId)}/acceptance`)
       .then(async (res) => (res.ok ? (await res.json()) as { acceptance: ProposalAcceptanceState } : null)),
+    // Null while an API without Phase 234 is live (404): no work authorization section is shown.
+    apiFetch(`/proposals/${encodeURIComponent(proposalId)}/work-authorization`)
+      .then(async (res) => (res.ok ? (await res.json()) as { work: ProposalWorkState } : null)),
     apiGet<{ engagement: Engagement }>(`/engagements/${encodeURIComponent(id)}`),
     apiGet<{ consultants: ConsultantOption[] }>("/consultant-options"),
   ]);
@@ -129,6 +133,7 @@ export default async function ProposalPage(props: PageProps<"/engagements/[id]/p
 
       {delivery && (
         <ProposalDeliveryPanel review={delivery.review} acceptance={accepted?.acceptance ?? null}
+                               work={work?.work ?? null}
                                engagementId={p.engagement_id} meId={me.id}
                                lead={engagement.assigned_consultant} options={consultants}
                                internalTest={engagement.engagement_classification === "internal_test"} />

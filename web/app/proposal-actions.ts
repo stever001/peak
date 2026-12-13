@@ -160,3 +160,28 @@ export async function recordProposalAcceptance(
       : action === "correct" ? "Correction recorded. The earlier record is kept." : "Acceptance voided. The earlier records are kept.",
   };
 }
+
+/**
+ * Phase 234: the Lead's or an Admin's deliberate authorization of one roadmap item's phase from the client's recorded
+ * acceptance, naming the acceptance, its package hash and the item's phase as shown. The API decides every rule (who
+ * may authorize, the acceptance in force, the item accepted on the roadmap, conflicts) and refuses a stale view. It
+ * never accepts a roadmap item, creates tasks or bills anything.
+ */
+export async function authorizeProposalWork(
+  engagementId: string, proposalId: string, acceptanceId: string, packageHash: string, roadmapItemId: string,
+  phaseId: string | null, _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  if (formData.get("confirm") !== "yes") {
+    return { error: "Confirm that the client agreed to this work and that you are authorizing it." };
+  }
+  const res = await send(`/proposals/${encodeURIComponent(proposalId)}/work-authorization`, {
+    acceptance_id: acceptanceId, package_hash: packageHash, roadmap_item_id: roadmapItemId, phase_id: phaseId,
+    authorization_basis: text(formData, "authorization_basis"),
+    authorization_reference: text(formData, "authorization_reference") || null, confirm: true,
+  });
+  if (!res.ok) return refusal(res);
+  const { work } = await res.json();
+  revalidatePath(`${proposalsPath(engagementId)}/${proposalId}`);
+  if (!work.recorded) return { success: "Nothing changed; this work is already authorized." };
+  return { success: "Work authorized. The phase is ready for its work plan; no tasks were created." };
+}

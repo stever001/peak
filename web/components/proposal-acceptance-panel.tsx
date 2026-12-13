@@ -67,7 +67,12 @@ export function ProposalAcceptancePanel({ acceptance: a, engagementId, meId }: {
         <StatusRow label="Client acceptance recorded"
                    value={!current ? "No" : a.status.acceptance_applies_to_current_release ? "Yes" : "Yes, for an earlier release"}
                    detail={current ? a.verification_text : undefined} />
-        <StatusRow label="Work authorized" value="No" detail={a.no_work_authorized_text} />
+        {/* Phase 234: derived from persisted work authorization records, never from the acceptance itself. */}
+        <StatusRow label="Work authorized"
+                   value={a.status.work_authorized ? `Yes, ${a.status.authorized_phase_count} phase(s)` : "No"}
+                   detail={a.status.authorizations_for_superseded_acceptance > 0
+                     ? `${a.status.authorizations_for_superseded_acceptance} authorization(s) rest on an acceptance that was later corrected or voided and need review.`
+                     : a.no_work_authorized_text} />
       </dl>
 
       {current && (

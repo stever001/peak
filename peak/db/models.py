@@ -1703,6 +1703,58 @@ def _refuse_bulk_proposal_acceptance_change(state):
         raise PermissionError("proposal_acceptances rows are immutable: no update or delete.")
 
 
+class ProposalWorkAuthorization(Base, GovernanceMixin, AuditMixin):
+    """One phase authorized from a client's recorded acceptance of a proposal. Insert-only.
+
+    Phase 234. Binds the exact acceptance record, proposal version, release package and release
+    (with both hashes), the roadmap item and the phase. The phase's own authorization is the
+    existing ``record_phase_authorization`` update; this row is its proposal provenance. A later
+    acceptance correction or void, or a proposal revision, changes nothing here: the record is
+    shown for review instead.
+    """
+
+    __tablename__ = "proposal_work_authorizations"
+    __table_args__ = (
+        # A roadmap item, and a phase, are authorized from a proposal at most once.
+        UniqueConstraint("roadmap_item_id", name="uq_proposal_work_authorizations_item"),
+        UniqueConstraint("phase_id", name="uq_proposal_work_authorizations_phase"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: pwork_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    client_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    engagement_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    artifact_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    acceptance_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    artifact_version_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    release_package_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    release_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    content_hash: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    package_hash: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    roadmap_item_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    phase_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    phase_reused: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    authorization_basis: Mapped[str] = mapped_column(Text, nullable=False)
+    authorization_reference: Mapped[Optional[str]] = mapped_column(String(255))
+    authorized_by_consultant_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+
+
+def _refuse_proposal_work_authorization_change(mapper, connection, target):
+    raise PermissionError("proposal_work_authorizations rows are immutable: no update or delete.")
+
+
+event.listen(ProposalWorkAuthorization, "before_update", _refuse_proposal_work_authorization_change)
+event.listen(ProposalWorkAuthorization, "before_delete", _refuse_proposal_work_authorization_change)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _refuse_bulk_proposal_work_authorization_change(state):
+    if (state.is_update or state.is_delete) and any(
+            m.class_ is ProposalWorkAuthorization for m in state.all_mappers):
+        raise PermissionError("proposal_work_authorizations rows are immutable: no update or "
+                              "delete.")
+
+
 # Convenience list of all model classes (used by tooling/validation).
 ALL_MODELS = [
     Client,
@@ -1746,4 +1798,5 @@ ALL_MODELS = [
     ConsultantRecommendationRevision,
     ProposalDraft,
     ProposalAcceptance,
+    ProposalWorkAuthorization,
 ]

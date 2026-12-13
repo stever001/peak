@@ -220,12 +220,19 @@ def _state(session, artifact, engagement) -> dict:
             "client_acceptance_recorded": active_dict is not None,
             "acceptance_applies_to_current_release": bool(active_dict
                                                           and active_dict["for_current_release"]),
-            "work_authorized": False,
+            # Phase 234: derived from persisted work authorizations, never from the acceptance.
+            **_work_summary(session, artifact.id, records),
         },
         "verification_text": VERIFICATION_TEXT,
         "no_work_authorized_text": NO_WORK_AUTHORIZED_TEXT,
         "methods": METHODS,
     }
+
+
+def _work_summary(session, artifact_id: str, records: list) -> dict:
+    from .proposal_work import summary
+
+    return summary(session, artifact_id, records)
 
 
 def get_acceptance(session_factory, proposal_id: str) -> Optional[dict]:

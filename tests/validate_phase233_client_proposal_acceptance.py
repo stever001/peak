@@ -166,7 +166,9 @@ def app_checks(tmp):
     st = state()
     check("before any package: nothing can be recorded, and the reason is given",
           st["can_record"] is False and st["current_release"] is None
-          and st["record_blockers"] and st["status"] == {
+          and st["record_blockers"] and {k: st["status"][k] for k in (
+              "released", "client_acceptance_recorded", "acceptance_applies_to_current_release",
+              "work_authorized")} == {
               "released": False, "client_acceptance_recorded": False,
               "acceptance_applies_to_current_release": False, "work_authorized": False})
     v1 = fix(prop)
@@ -365,8 +367,10 @@ def app_checks(tmp):
     check("no phase, task, roadmap item or engagement changed through any acceptance",
           {t: rows(t) for t in workflow} == workflow_before
           and q("SELECT status FROM roadmap_items WHERE id = ?", item) == [("proposed",)])
+    # Phase 234 adds the deliberate work authorization route; no other such route exists.
     check("no signature, e-mail, payment, invoice, phase or authorization route for proposals",
           not [r.path for r in app.routes if "proposal" in getattr(r, "path", "")
+               and r.path != "/proposals/{proposal_id}/work-authorization"
                and re.search(r"sign|email|mail|payment|invoice|phase|task|authoriz|portal|public",
                              r.path)])
     return app

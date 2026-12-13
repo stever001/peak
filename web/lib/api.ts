@@ -630,7 +630,8 @@ export type ProposalReview = {
   packages: ReleasePackage[];
   /** Phase 233: whether a consultant-recorded client acceptance is in force. */
   client_acceptance: boolean;
-  authorized_work: false;
+  /** Phase 234: whether any phase was authorized from this proposal's recorded acceptance. */
+  authorized_work: boolean;
 };
 
 /** Phase 233: one append-only record of a client's acceptance of a released proposal. */
@@ -678,11 +679,72 @@ export type ProposalAcceptanceState = {
     released: boolean;
     client_acceptance_recorded: boolean;
     acceptance_applies_to_current_release: boolean;
-    work_authorized: false;
-  };
+  } & WorkAuthorizationStatus;
   verification_text: string;
   no_work_authorized_text: string;
   methods: Record<string, string>;
+};
+
+/** Phase 234: derived from persisted work authorization records only. */
+export type WorkAuthorizationStatus = {
+  work_authorized: boolean;
+  authorized_phase_count: number;
+  authorizations_for_superseded_acceptance: number;
+};
+
+/** Phase 234: one roadmap item of the accepted proposal, its phase, and whether it may be authorized now. */
+export type WorkItem = {
+  roadmap_item_id: string;
+  title: string | null;
+  roadmap_status: string | null;
+  suitability: string;
+  phase: { id: string; title: string; status: PhaseStatus; authorized_at: string | null } | null;
+  authorization_id: string | null;
+  eligible: boolean;
+  can_authorize: boolean;
+  blockers: string[];
+};
+
+/** Phase 234: one phase authorized from a recorded client acceptance. Immutable; flagged for review, never rewritten. */
+export type WorkAuthorizationRecord = {
+  id: string;
+  acceptance_id: string;
+  acceptance_record_number: number | null;
+  artifact_version_id: string;
+  release_package_id: string;
+  release_id: string;
+  content_hash: string;
+  package_hash: string;
+  roadmap_item_id: string;
+  roadmap_item_title: string | null;
+  phase_id: string;
+  phase_title: string | null;
+  phase_status: PhaseStatus | null;
+  phase_reused: boolean;
+  authorization_basis: string;
+  authorization_reference: string | null;
+  authorized_by: { id: string; name: string | null };
+  authorized_at: string | null;
+  needs_review: boolean;
+  review_reasons: string[];
+};
+
+/** Phase 234: work authorization from an accepted proposal. */
+export type ProposalWorkState = {
+  proposal_id: string;
+  engagement_id: string;
+  acceptance: {
+    id: string; record_number: number; release_package_id: string; artifact_version_id: string;
+    package_hash: string; accepted_by_name: string; accepted_by_capacity: string; accepted_on: string;
+    acceptance_method: string; acceptance_method_label: string | null; supporting_reference: string;
+  } | null;
+  blockers: string[];
+  can_authorize: boolean;
+  actor_may_authorize: boolean;
+  items: WorkItem[];
+  history: WorkAuthorizationRecord[];
+  status: WorkAuthorizationStatus;
+  separate_act_text: string;
 };
 
 /** The stored web rendition's exact HTML, for review. Never re-rendered. */

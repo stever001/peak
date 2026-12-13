@@ -290,6 +290,14 @@ WORKSPACE_WRITE_COLUMNS = {
                    "accepted_by_capacity", "accepted_on", "acceptance_method",
                    "supporting_reference", "reason", "verification_status",
                    "recorded_by_consultant_id"}),
+    # Phase 234: one phase authorized from a recorded client acceptance (append-only provenance;
+    # the phase itself is authorized by ``record_phase_authorization``).
+    ("proposal_work_authorizations", "create_proposal_work_authorization"):
+        frozenset({"id", "client_id", "engagement_id", "artifact_id", "acceptance_id",
+                   "artifact_version_id", "release_package_id", "release_id", "content_hash",
+                   "package_hash", "roadmap_item_id", "phase_id", "phase_reused",
+                   "authorization_basis", "authorization_reference",
+                   "authorized_by_consultant_id"}),
 }
 
 #: Columns the workspace path may never write: governance, classification, review/audit, and
@@ -390,6 +398,9 @@ assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COL
 #: Phase 233: an acceptance record is create-only; a newer record supersedes it.
 assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COLUMNS
            if table == "proposal_acceptances")
+#: Phase 234: a proposal work authorization record is create-only and never changes.
+assert all(action.startswith("create_") for table, action in WORKSPACE_WRITE_COLUMNS
+           if table == "proposal_work_authorizations")
 assert not any(cols & (ROADMAP_ITEM_FRAMING_COLUMNS | PHASE_TASK_FRAMING_COLUMNS)
                for (table, action), cols in WORKSPACE_WRITE_COLUMNS.items()
                if table in ENGAGEMENT_PHASE_RECORD_TABLES and not action.startswith("create_"))

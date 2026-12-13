@@ -48,7 +48,7 @@ from peak import accounts, workspace
 from peak.workspace import (
     approvals, consultant_recommendations, discovery, engagement_phases, evidence_storage,
     observation_evidence, observation_reviews, peak_method_phases, phase_evidence, phase_work_record, proposals,
-    proposal_acceptance, task_observations,
+    proposal_acceptance, proposal_work, task_observations,
 )
 
 SESSION_COOKIE = "peak_session"
@@ -338,6 +338,19 @@ class ProposalAcceptanceIn(BaseModel):
                                         "written_confirmation"]] = None
     supporting_reference: Optional[str] = Field(default=None, max_length=4000)
     reason: Optional[str] = Field(default=None, max_length=4000)
+
+
+class ProposalWorkAuthorizationIn(BaseModel):
+    """Phase 234: the Lead's or an Admin's deliberate authorization of one roadmap item's phase
+    from the client's recorded acceptance, naming the acceptance, package hash and phase shown."""
+    model_config = ConfigDict(extra="forbid")
+    acceptance_id: str = Field(max_length=64)
+    package_hash: str = Field(max_length=64)
+    roadmap_item_id: str = Field(max_length=64)
+    phase_id: Optional[str] = Field(max_length=64)
+    authorization_basis: str = Field(max_length=8000)
+    authorization_reference: Optional[str] = Field(default=None, max_length=500)
+    confirm: bool
 
 
 class PhaseIn(BaseModel):
@@ -1037,6 +1050,19 @@ def create_app(
         return {"acceptance": _workspace_call(proposal_acceptance.record_acceptance,
                                               session_factory, proposal_id,
                                               body.model_dump(), me["id"])}
+
+    @app.get("/proposals/{proposal_id}/work-authorization")
+    def proposals_work_authorization(proposal_id: str, me: dict = Depends(current_consultant)):
+        return {"work": _workspace_call(proposal_work.get_work_authorization, session_factory,
+                                        proposal_id, me["id"], me["role"])}
+
+    @app.post("/proposals/{proposal_id}/work-authorization")
+    def proposals_work_authorize(proposal_id: str, body: ProposalWorkAuthorizationIn,
+                                 me: dict = Depends(current_consultant)):
+        """Authorize one roadmap item's phase from the client's recorded acceptance (Lead or
+        Admin). An exact replay returns ``recorded: false`` and writes nothing. No tasks."""
+        return {"work": _workspace_call(proposal_work.authorize_work, session_factory,
+                                        proposal_id, body.model_dump(), me["id"], me["role"])}
 
     # --- Phase 206: internal assessment (read-only, derived; any authenticated consultant) ------
 
