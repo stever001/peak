@@ -1,12 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 
 import { login, type FormState } from "@/app/actions";
 import { FormMessage } from "@/components/form-message";
+import { clearDrafts } from "@/lib/interview-drafts";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState<FormState, FormData>(login, {});
+  // Phase 235: reaching sign-in (sign-out, an expired session) forgets any unsaved interview drafts.
+  useEffect(() => clearDrafts(), []);
   return (
     <form action={action} className="space-y-5">
       <div>

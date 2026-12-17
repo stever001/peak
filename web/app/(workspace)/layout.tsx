@@ -1,6 +1,7 @@
 import { logout } from "@/app/actions";
 import { PeakMark } from "@/components/peak-mark";
 import { RoleBadge } from "@/components/role-badge";
+import { SignOutForm } from "@/components/sign-out-form";
 import { BottomNav, SidebarNav } from "@/components/workspace-nav";
 import { requireConsultant } from "@/lib/api";
 
@@ -23,12 +24,8 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
         <div className="mt-auto border-t border-on-brand/20 px-2 pt-4">
           <p className="truncate font-medium">{me.name}</p>
           <div className="mt-1 mb-3"><RoleBadge role={me.role} /></div>
-          <form action={logout}>
-            <button type="submit"
-                    className="min-h-touch w-full rounded-peak border border-on-brand/40 px-4 text-base font-medium hover:bg-brand-strong">
-              Sign out
-            </button>
-          </form>
+          <SignOutForm action={logout}
+                       className="min-h-touch w-full rounded-peak border border-on-brand/40 px-4 text-base font-medium hover:bg-brand-strong" />
         </div>
       </aside>
 
@@ -39,11 +36,7 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
           <PeakMark inverted />
           <p className="truncate font-medium">{me.name}</p>
         </div>
-        <form action={logout}>
-          <button type="submit" className="min-h-touch rounded-peak px-3 text-base font-medium hover:bg-brand-strong">
-            Sign out
-          </button>
-        </form>
+        <SignOutForm action={logout} className="min-h-touch rounded-peak px-3 text-base font-medium hover:bg-brand-strong" />
       </header>
 
       <main className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 md:px-8 md:py-10">{children}</main>

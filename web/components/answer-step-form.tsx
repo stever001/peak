@@ -5,19 +5,13 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import type { FormState } from "@/app/actions";
 import { FormMessage } from "@/components/form-message";
 import type { InterviewSession } from "@/lib/api";
+import { dropDraft, readDraft, writeDraft, type Draft } from "@/lib/interview-drafts";
 
 type Action = (prev: FormState, formData: FormData) => Promise<FormState>;
 type Step = InterviewSession["questions"][number];
 
 const UNSAVED = "This answer has not been saved. Leave without saving it?";
 const SAVING = "This answer is still being saved. Leave before the save finishes?";
-
-/**
- * Phase 235: unsaved answers kept in this tab's memory only (never localStorage, sessionStorage,
- * cookies or IndexedDB), so an answer left by a Back the browser would not let us stop is offered
- * again on return. Gone on reload or when the tab closes; both of those ask first (beforeunload).
- */
-const drafts = new Map<string, string>();
 
 /** The Navigation API, where the browser has it (absent from older browsers and TS DOM libs). */
 type NavigateEvent = Event & { navigationType: string; cancelable: boolean };
@@ -94,24 +88,37 @@ function useUnsavedGuard(active: boolean, saving: boolean, form: React.RefObject
 }
 
 /** One question: a large answer control and Back / Save / Save & next / Save & exit. */
-export function AnswerStepForm({ action, step, hasPrev, exitTo, draftKey }: {
+/** What this question opens with: the saved answer, a restored draft, or a draft awaiting a choice. */
+function opening(saved: string, draft: Draft | undefined) {
+  if (!draft || draft.text.trim() === saved.trim()) return { answer: saved, restored: false, conflict: null };
+  // The draft was written over this same saved answer: restore it, marked, with Discard.
+  if (draft.base.trim() === saved.trim()) return { answer: draft.text, restored: true, conflict: null };
+  // An answer was saved since the draft was written: show the saved answer; the consultant chooses.
+  return { answer: saved, restored: false, conflict: draft };
+}
+
+export function AnswerStepForm({ action, step, hasPrev, exitTo, consultantId, sessionId }: {
   action: Action; step: Step; hasPrev: boolean;
   /** Phase 235: where "Save & exit" goes; the interview stays unfinished. */
   exitTo: string;
-  /** Phase 235: identifies this interview question's in-memory draft. */
-  draftKey: string;
+  /** Phase 235: the signed-in consultant and the interview, which scope the in-memory draft. */
+  consultantId: string;
+  sessionId: string;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const saved = step.answer ?? "";
+  const [start] = useState(() => opening(saved, readDraft(consultantId, sessionId, step.id)));
   // Controlled, so a refused save never resets what the consultant entered.
-  const [answer, setAnswer] = useState(() => drafts.get(draftKey) ?? saved);
+  const [answer, setAnswer] = useState(start.answer);
+  const [conflict, setConflict] = useState<Draft | null>(start.conflict);
   // Whitespace the server trims is not an unsaved change.
   const dirty = answer.trim() !== saved.trim();
-  const [restored] = useState(() => drafts.has(draftKey) && (drafts.get(draftKey) ?? "").trim() !== saved.trim());
+  const restored = start.restored;
   useEffect(() => {
-    if (dirty) drafts.set(draftKey, answer);
-    else drafts.delete(draftKey);
-  }, [dirty, answer, draftKey]);
+    if (conflict) return; // keep the earlier draft until the consultant chooses
+    if (dirty) writeDraft(consultantId, sessionId, step.id, { text: answer, base: saved });
+    else dropDraft(consultantId, sessionId, step.id);
+  }, [conflict, dirty, answer, saved, consultantId, sessionId, step.id]);
   const form = useRef<HTMLFormElement>(null);
   // Active while unsaved, including while a save is in flight and after a refused save.
   useUnsavedGuard(dirty, pending, form);
@@ -144,6 +151,22 @@ export function AnswerStepForm({ action, step, hasPrev, exitTo, draftKey }: {
                     onChange={(e) => edit(e.target.value)} className="peak-input min-h-40 py-3" autoFocus />
         )}
       </fieldset>
+      {conflict && (
+        <div className="rounded-peak border-l-4 border-attention bg-canvas px-4 py-3 text-sm" role="status">
+          <p>An unsaved answer from earlier in this visit was written before this answer was last saved.
+            The saved answer is shown.</p>
+          <div className="mt-2 flex flex-wrap gap-x-4">
+            <button type="button" className="min-h-touch font-medium text-brand"
+                    onClick={() => { setAnswer(conflict.text); setConflict(null); }}>
+              Use my unsaved answer
+            </button>
+            <button type="button" className="min-h-touch font-medium text-brand"
+                    onClick={() => { dropDraft(consultantId, sessionId, step.id); setConflict(null); }}>
+              Keep the saved answer
+            </button>
+          </div>
+        </div>
+      )}
       {dirty && (
         <p className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-ink-muted" role="status">
           {pending ? "Saving…" : restored ? "Unsaved answer restored from earlier in this visit" : "Unsaved answer"}

@@ -12,7 +12,7 @@ function display(answer: string | null) {
 }
 
 export default async function InterviewPage(props: PageProps<"/interviews/[id]">) {
-  await requireConsultant();
+  const me = await requireConsultant();
   const { id } = await props.params;
   const search = await props.searchParams;
   const { session: s } = await apiGet<{ session: InterviewSession }>(`/sessions/${encodeURIComponent(id)}`);
@@ -72,7 +72,7 @@ export default async function InterviewPage(props: PageProps<"/interviews/[id]">
             <h2 className="mb-5 text-xl font-semibold md:text-2xl">{step.prompt}</h2>
             <AnswerStepForm key={`${step.id}:${step.answer ?? ""}`} action={saveAnswer.bind(null, s.id, step.id)}
                             step={step} hasPrev={index > 0} exitTo={`/engagements/${s.engagement.id}/interviews`}
-                            draftKey={`${s.id}:${step.id}`} />
+                            consultantId={me.id} sessionId={s.id} />
           </section>
           <nav aria-label="Questions" className="peak-card hidden max-h-[70vh] overflow-y-auto lg:block">
             <ol className="space-y-1">

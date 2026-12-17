@@ -74,10 +74,24 @@ with the engagement navigation and returns to the engagement's Contacts. Return 
     here and was not used.
   - Browsers allow cancelling only with recent user interaction, which prevents back-button trapping.
     Where that does not hold, or the Navigation API is absent, the move happens. The unsaved answer
-    is then kept in this tab's JavaScript memory only (a module-level map, never localStorage,
-    sessionStorage, cookies or IndexedDB). Returning to the question restores it, marked "Unsaved
-    answer restored from earlier in this visit", with Discard. A reload or tab close clears it, and
-    both of those ask first.
+    is then kept as a temporary draft (below).
+- **Temporary drafts** (`web/lib/interview-drafts.ts`):
+  - **Where they live.** In this browser tab's JavaScript memory only: never localStorage,
+    sessionStorage, cookies or IndexedDB, and never sent anywhere. On the server, reads are empty and
+    nothing is written.
+  - **Scope.** Each draft belongs to the signed-in consultant, the interview and the question. If a
+    different consultant uses the tab, every draft is dropped before anything is read.
+  - **Cleared** when the consultant signs out (either Sign out button) and whenever the sign-in page
+    is shown, for example after an expired session.
+  - **Never silently over a newer answer.** Each draft records the saved answer it was written over.
+    - If the saved answer is unchanged on return, the draft is restored, marked "Unsaved answer
+      restored from earlier in this visit", with Discard.
+    - If an answer was saved since, the saved answer is shown. A notice offers "Use my unsaved
+      answer" or "Keep the saved answer", and the draft is kept until the consultant chooses.
+  - **Lifetime.** A draft lasts until it is saved, discarded, signed out, or the tab is reloaded or
+    closed. **A draft kept after leaving an interview is lost if the tab is then closed or
+    reloaded.** The close/reload warning applies only while the interview page itself is open.
+    Drafts are never shared between tabs or devices.
 - **While a save is pending.** The answer controls are read-only (`fieldset disabled`) and every save
   button is disabled. The guard stays active with "This answer is still being saved. Leave before the
   save finishes?".
@@ -156,13 +170,29 @@ for 3 s; that hold is test-harness only. The browser was Chrome 158.
 - **Successful saves.** Save, Save & next and Save & exit worked unchanged and asked nothing. A saved
   question shows no stale draft.
 
+### Draft isolation validation (second evaluation correction)
+
+This used the same local setup (temporary SQLite, synthetic data, loopback), with two consultants.
+
+- **Newer answer saved.** Lee left Q1 with a draft. A different Q1 answer was then saved through the
+  API. On return, the newer saved answer was shown with the choice notice, and the draft was not
+  applied. "Use my unsaved answer" applied it (marked unsaved, guarded), and Discard returned to the
+  saved answer.
+- **Sign-out clears drafts.** Lee left Q3 with a draft, and it was restored on return. Lee left
+  again, keeping the draft, and signed out. Kim then signed in **in the same tab and JavaScript
+  context**, confirmed by a marker that survived. On the same question Kim saw an empty answer and
+  no notice.
+- **Saving unchanged.** Save, Save & next and Save & exit worked as before and asked nothing. Leaving
+  with an unsaved answer still asked.
+
 ## Limitations
 
 - **Back may still leave in some cases.** Where the browser does not let the page cancel a Back
   (Navigation API absent, or no user interaction since the last cancelled attempt), the move happens.
-  The unsaved answer is not lost: it is restored on return in the same tab. It is lost only if the
-  tab is then closed or reloaded, and both of those ask first. Engines that support the Navigation
-  API can cancel; other browsers rely on the restore.
+  The answer is kept as a temporary draft and offered on return in the same tab.
+- **Temporary drafts are temporary.** A draft kept after leaving an interview is lost, without a
+  warning, if the tab is then closed or reloaded from another page. Signing out also discards it, by
+  design. Drafts are per tab and per device.
 - **Deferred: concurrent contact editing.** Adding a key contact reads the client's list and writes
   it back, so two contacts added at the same moment may lose one. The full client form already
   behaved this way. A safe fix needs an API change (an append endpoint or a version check), which
