@@ -57,10 +57,32 @@ with the engagement navigation and returns to the engagement's Contacts. Return 
 - **Save & exit**, a new `intent=exit` on the existing `saveAnswer`, saves the current answer only if
   it changed. It then goes to the engagement's Interviews, and the interview stays unfinished.
 - **Unsaved-answer protection.** The answer is controlled state, so a refused save keeps what was
-  entered. While the answer differs from the saved one, three things ask first ("This answer has not
-  been saved. Leave without saving it?"): any link (navigation, question list, Review all), any other
-  form (e.g. Complete interview), and tab close or reload (`beforeunload`). Save, Save & next, Back
-  and Save & exit save first, so they do not ask. Nothing goes into browser storage.
+  entered. While the answer differs from the saved one, four things ask first ("This answer has not
+  been saved. Leave without saving it?"):
+  - any link (navigation, question list, Review all);
+  - any other form (e.g. Complete interview);
+  - browser Back or Forward inside the app;
+  - tab close or reload (`beforeunload`).
+
+  Save, Save & next, Back and Save & exit save first, so they do not ask. Nothing goes into browser
+  storage. Whitespace-only differences do not count as unsaved.
+- **Browser Back and Forward (evaluation correction).** These use the Navigation API's cancelable
+  `navigate` event. Only `traverse` moves are intercepted; the app's own navigations are left alone.
+  - The handler runs before Next's `popstate` handler. A cancelled move never reaches the router, and
+    no history entry is added. There is no dummy-entry trap.
+  - Next reloads the page on history entries it did not create, so the pushState trap is unsuitable
+    here and was not used.
+  - Browsers allow cancelling only with recent user interaction, which prevents back-button trapping.
+    Where that does not hold, or the Navigation API is absent, the move happens. The unsaved answer
+    is then kept in this tab's JavaScript memory only (a module-level map, never localStorage,
+    sessionStorage, cookies or IndexedDB). Returning to the question restores it, marked "Unsaved
+    answer restored from earlier in this visit", with Discard. A reload or tab close clears it, and
+    both of those ask first.
+- **While a save is pending.** The answer controls are read-only (`fieldset disabled`) and every save
+  button is disabled. The guard stays active with "This answer is still being saved. Leave before the
+  save finishes?".
+- **If the save fails.** The refusal is shown, the answer stays on screen and editable, it is still
+  marked unsaved, and leaving still asks.
 - **Status.** Interviews show **Unfinished** or **Completed**. Completion is still only the explicit
   "Complete interview" act. Resume opens the first unanswered question. Review all shows saved
   answers.
@@ -115,13 +137,35 @@ No Factory repository change, template or runtime dependency was made.
   pages or the navigation (Phase 218, 219, 221, 230). They now point at the new locations with the
   same intent.
 
+### Correction validation (after evaluation)
+
+A local run used temporary SQLite, synthetic data and loopback only. The test API held answer saves
+for 3 s; that hold is test-harness only. The browser was Chrome 158.
+
+- **Back cancelled.** A browser Back with an unsaved answer was cancelled after the confirm. The
+  page, URL and answer were unchanged.
+- **Back not cancellable.** A second Back with no further interaction could not be cancelled, which
+  is the browser's anti-trapping rule. Returning restored the answer with the "restored" notice.
+- **Pending save.** The controls and save buttons were disabled with "Saving…". A link click during
+  the save asked "still being saved" and stayed. The save then completed.
+- **Refused save.** The interview was closed server-side, so the save was refused with "This
+  interview is completed and read-only." The answer was kept and editable, still marked unsaved, and
+  leaving asked first.
+- **Tab-level protection.** Address-bar navigation with an unsaved answer was blocked by the
+  browser's "Leave site?" dialog.
+- **Successful saves.** Save, Save & next and Save & exit worked unchanged and asked nothing. A saved
+  question shows no stale draft.
+
 ## Limitations
 
-- **Concurrent edits can overwrite each other.** Adding a key contact is a read-then-write of the
-  client's list, so two contacts added at the same moment may lose one. The client form already
-  behaved this way.
-- **Browser back is not guarded.** The browser Back button inside the app is a client-side history
-  move, and the guard does not intercept it. Link clicks, form submits and tab close/reload are
-  covered.
+- **Back may still leave in some cases.** Where the browser does not let the page cancel a Back
+  (Navigation API absent, or no user interaction since the last cancelled attempt), the move happens.
+  The unsaved answer is not lost: it is restored on return in the same tab. It is lost only if the
+  tab is then closed or reloaded, and both of those ask first. Engines that support the Navigation
+  API can cancel; other browsers rely on the restore.
+- **Deferred: concurrent contact editing.** Adding a key contact reads the client's list and writes
+  it back, so two contacts added at the same moment may lose one. The full client form already
+  behaved this way. A safe fix needs an API change (an append endpoint or a version check), which
+  is out of this phase's scope.
 - **Some forms still reset after a refused save.** Other uncontrolled forms behave as before: React
   resets them after a refused save. Only the interview answer was made controlled.
