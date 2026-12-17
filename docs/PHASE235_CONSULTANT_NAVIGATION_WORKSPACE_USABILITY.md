@@ -2,8 +2,11 @@
 
 Back to [`PHASE_INDEX.md`](PHASE_INDEX.md). Baseline `cc7eb8d` (Phase 234 closed in production).
 
-**Status: IMPLEMENTED (local), awaiting independent evaluation.** Frontend only: no API change, no
-migration, no grant change, no new dependency. The verifier pin stays at 031.
+**Status: CLOSED in production (2026-12-17).** Frontend only: no API change, no migration, no grant
+change, no new dependency. The verifier pin stays at 031. Commits: `bc2ced6` (implementation),
+`2b341cd` (unfinished-answer protection), `ad038cd` (draft isolation). All three were deployed
+automatically to Vercel. No Render deploy: the API stays at `dd351d9`. See
+[Production record](#production-record).
 
 ## Outcome
 
@@ -199,3 +202,72 @@ This used the same local setup (temporary SQLite, synthetic data, loopback), wit
   is out of this phase's scope.
 - **Some forms still reset after a refused save.** Other uncontrolled forms behave as before: React
   resets them after a refused save. Only the interview answer was made controlled.
+
+## Production record
+
+This is a frontend-only release. The only deployments were the automatic Vercel production
+deployments of the pushed commits. No migration, Render deploy, verifier-pin change or grant change
+was needed, and none was made. No production record was created, changed or removed by this phase
+or its checks.
+
+**Deployments.**
+- The Vercel production deployments of `bc2ced6`, `2b341cd` and `ad038cd` all reported `success`.
+  The last of these finished 2026-12-17T09:02:17Z.
+- Render API `dd351d9` (`dep-dcf2mb3l550s73fopt2g`) was independently confirmed live by the
+  evaluator. Every commit carried `[skip render]`, and Auto-Deploy is off.
+
+**Read-only checks (2026-12-17).**
+- `/healthz` returned 200 on three consecutive requests, and the web `/login` page returned 200.
+- Logged-out API routes returned 401, as recorded for Phase 234.
+- Head `031`, 43 base tables. Verifier 496/496 and 11/11, 0 at risk. Phase 50 PASS.
+- Grants are identical to the Phase 234 post-deploy snapshot, comparing with the grantee shown as a
+  placeholder, as that snapshot stores it.
+- The `proposal_drafts` and `roadmap_items` structures, and every table's engine, collation and
+  creation time, are identical to that snapshot.
+- Authenticated smoke check: read-only page loads through an existing consultant session. All nine
+  sections and one interview page returned 200, with the bar, the correct selected section and
+  engagement-scoped tabs.
+
+**Production baseline difference (accepted as ordinary application use).** The database is **not**
+identical to the Phase 234 post-deploy snapshot (2026-12-13T05:24:19Z). Ten tables grew:
+
+| Table | Rows then → now | Rows with `created_at` after the snapshot |
+|---|---|---|
+| `consultants` | 1 → 2 | 1, at 2026-12-13 23:11:02 |
+| `clients` | 4 → 5 | 1, at 2026-12-14 03:14:03 |
+| `engagements` | 5 → 6 | 1, at 2026-12-14 03:17:01 |
+| `discovery_sessions` | 1 → 2 | 1, at 2026-12-14 03:17:49 |
+| `discovery_answers` | 8 → 46 | 38, from 2026-12-14 03:20:11 to 03:34:40 |
+| `discovery_observations` | 4 → 5 | 1, at 2026-12-14 03:35:56 |
+| `artifacts` | 2 → 3 | 1, at 2026-12-14 03:36:12 |
+| `artifact_versions` | 2 → 3 | 1, at 2026-12-14 03:36:12 |
+| `artifact_release_packages` | 2 → 3 | 1, at 2026-12-14 03:36:12 |
+| `artifact_renditions` | 4 → 6 | 2, at 2026-12-14 03:36:12 |
+
+What the evidence supports:
+- In every one of those tables, the rows dated after the snapshot account exactly for the growth.
+- The other 33 tables match the snapshot's counts and checksums.
+- The latest value in any of the 93 date-time columns is 2026-12-14 03:36:12. That is before the
+  Phase 235 work began, and before any Phase 235 deployment.
+- The records came from ordinary use of the application, and they are kept unchanged.
+
+What the evidence does not prove:
+- Whole-table checksums and application timestamps cannot conclusively prove that no other write
+  happened in between, or that the earlier rows in those ten tables are untouched. Timestamps are
+  written by the application.
+
+**New operational baseline.** This read-only snapshot is kept outside Git, in the operator's private
+snapshot directory (file 600). It uses the Phase 230 format, with the grantee as a placeholder. It becomes
+the comparison baseline for the next phase.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_235_postdeploy.json` (head 031, 43 tables, repo `ad038cd`) | 2026-12-17T09:05:07Z | `dfe925346dab339b03265b5db03555a22e1b4b22ca5eaf7527ca5829ac0a8ce3` | `fd1b1cf8de01b8a50ee6494d618ee5235cad798fd20e7b4fcc7ee383b2d33b26` |
+
+The table-data digest is the SHA-256 of the sorted per-table counts and checksums, the same
+definition as earlier snapshots. Recomputed by that definition, the Phase 234 post-deploy digest is
+still `64218bfe…32cc`.
+
+**Carried forward.**
+- Concurrent contact editing stays deferred; see Limitations.
+- The Factory nomination stays in place: Contextual Workspace Navigation and Work Continuity.

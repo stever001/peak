@@ -4816,7 +4816,8 @@ Proposal; CLOSED in production (2026-12-13). Implementation `b84fb98`; pin `dd35
 
 ### Phase 235: Consultant navigation and workspace usability
 
-Usability; IMPLEMENTED (local), awaiting evaluation. Baseline `cc7eb8d`. Record:
+Usability; **CLOSED in production (2026-12-17)**. Baseline `cc7eb8d`; commits `bc2ced6`, `2b341cd`,
+`ad038cd`. Record:
 [`PHASE235_CONSULTANT_NAVIGATION_WORKSPACE_USABILITY.md`](PHASE235_CONSULTANT_NAVIGATION_WORKSPACE_USABILITY.md).
 
 - [x] Persistent, sticky engagement navigation on every engagement page, nested pages included:
@@ -4832,8 +4833,17 @@ Usability; IMPLEMENTED (local), awaiting evaluation. Baseline `cc7eb8d`. Record:
 - [x] Overview "Continue where you left off" lists unfinished interviews and phases.
 - [x] No API, migration, grant or dependency change. Governance is unchanged.
 - [x] Factory reuse patterns documented in the record. Nothing was extracted.
-- [ ] Independent evaluation; Vercel deploy of the pushed commit (automatic). No Render deploy or
-  migration is needed.
+- [x] Evaluation corrections:
+  - Back and Forward are protected, and so is an answer that is saving or whose save failed.
+  - Temporary drafts are in memory only, scoped to the consultant, interview and question, cleared
+    on sign-out, and never applied silently over a newer saved answer.
+- [x] Independent evaluation passed. The Vercel production deploys succeeded. Health is 200.
+  Head, verifier and grants are unchanged. No Render deploy or migration.
+- [x] Production baseline difference recorded and accepted: ten tables grew through ordinary use on
+  2026-12-13/14, before this phase. A new post-Phase-235 read-only snapshot was captured as the
+  baseline.
+- Deferred: concurrent contact editing, which needs an API change. Factory nomination retained:
+  Contextual Workspace Navigation and Work Continuity.
 
 **Still to do:**
 
