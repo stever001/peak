@@ -18,8 +18,7 @@ export function WorkPlanSection({ engagementId, phases, roadmap }: {
     accepted && `${accepted} accepted, awaiting a phase`,
   ].filter(Boolean).join(" · ");
   return (
-    <section id="work-plans" className="mt-8 space-y-4">
-      <h2 className="text-xl font-semibold text-brand">Engagement phases and work plans</h2>
+    <section aria-label="Engagement phases and work plans" className="space-y-4">
       {roadmap.enabled && (
         <Link href={`/engagements/${engagementId}/roadmap`}
               className="flex min-h-touch items-center justify-between gap-3 rounded-peak border border-line bg-surface px-5 py-4 hover:border-brand">

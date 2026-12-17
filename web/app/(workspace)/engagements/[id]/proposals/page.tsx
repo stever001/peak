@@ -29,9 +29,6 @@ export default async function ProposalsPage(props: PageProps<"/engagements/[id]/
 
   return (
     <>
-      <Link href={`/engagements/${e.id}`} className="mb-4 inline-flex min-h-touch items-center text-sm font-medium text-brand">
-        ← {e.engagement_label ?? "Engagement"}
-      </Link>
       <PageHeader title="Draft proposals"
                   intro="Describe the further consulting work Peak proposes, from work on the roadmap. A draft proposal sets out scope and, if you state them, your proposed fees and payment terms. It records no client acceptance and authorizes no work." />
       <DeliveryLabel label={list.delivery_status_label} />

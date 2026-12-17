@@ -362,8 +362,9 @@ def static_checks():
           set(re.findall(r"send\(`(/\w+)/", actions)) == {"/tasks", "/phases"}
           and "/observations" not in actions)
     check("the proxy guards /phases", '"/phases/:path*"' in read("web/proxy.ts"))
+    # Phase 235 moved the list to the engagement's Work plans section.
     check("the engagement page lists its phases",
-          "WorkPlanSection" in read("web/app/(workspace)/engagements/[id]/page.tsx"))
+          "WorkPlanSection" in read("web/app/(workspace)/engagements/[id]/work-plans/page.tsx"))
 
     lib = read("web/lib/work-plan.ts")
     forms = lib[lib.index("export const RECORD_FORMS"):lib.index("export const WORK_RECORD_KINDS")]

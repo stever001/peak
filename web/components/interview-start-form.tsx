@@ -11,14 +11,24 @@ import type { KeyPerson } from "@/lib/api";
 type Action = (prev: FormState, formData: FormData) => Promise<FormState>;
 
 /** Pick a client key person (fills name/title) or type the interviewee directly. */
-export function InterviewStartForm({ action, keyPersonnel, cancelHref }: {
+export function InterviewStartForm({ action, keyPersonnel, cancelHref, addContactHref }: {
   action: Action; keyPersonnel: KeyPerson[]; cancelHref: string;
+  /** Phase 235: add a key contact and come back here, where they are then offered. */
+  addContactHref?: string;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
   return (
     <form action={formAction} className="peak-card space-y-5">
+      {addContactHref && (
+        <p className="text-sm text-ink-muted">
+          Not listed?{" "}
+          <Link href={addContactHref} className="inline-flex min-h-touch items-center font-medium text-brand">
+            Add a key contact first
+          </Link>
+        </p>
+      )}
       {keyPersonnel.length > 0 && (
         <Field label="Choose a key person (optional)" htmlFor="key_person">
           <select id="key_person" className="peak-input" defaultValue=""

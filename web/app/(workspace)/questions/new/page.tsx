@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { createQuestion } from "@/app/discovery-actions";
+import { EngagementNav } from "@/components/engagement-nav";
 import { PageHeader } from "@/components/page-header";
 import { QuestionForm } from "@/components/question-form";
 import { apiGet, requireConsultant, type Question } from "@/lib/api";
@@ -24,7 +25,7 @@ export default async function NewQuestionPage(props: PageProps<"/questions/new">
           <p>Questions asked in every engagement are maintained by an Admin.</p>
           <p className="text-ink-muted">
             To ask something more in one engagement, open that engagement and choose &ldquo;Add supplemental
-            question&rdquo; in its Discovery section or in an interview.
+            question&rdquo; from its Quick actions or in an interview.
           </p>
           <Link href="/engagements" className="inline-flex min-h-touch items-center font-medium text-brand">Engagements</Link>
         </div>
@@ -43,6 +44,7 @@ export default async function NewQuestionPage(props: PageProps<"/questions/new">
   ]);
   return (
     <>
+      {engagement && <EngagementNav engagementId={engagement.id} active="interviews" />}
       <PageHeader title={engagement ? "Add supplemental question" : "Add question"} />
       <QuestionForm action={createQuestion} allQuestions={questions}
                     categories={[...new Set(questions.map((q) => q.category))]} submitLabel="Add question"

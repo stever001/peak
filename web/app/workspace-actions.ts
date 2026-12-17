@@ -67,13 +67,48 @@ export async function createClient(_prev: FormState, formData: FormData): Promis
   redirect(`/clients/${client.id}`);
 }
 
+/** Phase 235: a same-site engagement path to return to after saving, if the form named one. */
+function engagementReturn(formData: FormData): string | null {
+  const to = String(formData.get("return_to") ?? "");
+  return to.startsWith("/engagements/") && !to.startsWith("//") ? to : null;
+}
+
 export async function updateClient(
   id: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
   const res = await send(`/clients/${encodeURIComponent(id)}`, "PATCH", clientBody(formData));
   if (!res.ok) return refusal(res);
   revalidatePath(`/clients/${id}`);
+  const back = engagementReturn(formData);
+  if (back) {
+    revalidatePath(back.split(/[?#]/)[0]);
+    redirect(back);
+  }
   redirect(`/clients/${id}`);
+}
+
+/**
+ * Phase 235: add one key contact to the client from inside an engagement. It reads the client's
+ * current list and saves it with the new person appended, through the same client update as the
+ * client form, so the person is offered when starting an interview.
+ */
+export async function addKeyContact(
+  clientId: string, engagementId: string, _prev: FormState, formData: FormData,
+): Promise<FormState> {
+  const field = (name: string) => String(formData.get(name) ?? "").trim();
+  if (!field("name")) return { error: "Enter the contact's name." };
+  const current = await apiFetch(`/clients/${encodeURIComponent(clientId)}`);
+  if (!current.ok) return refusal(current);
+  const { client } = await current.json();
+  const person = { name: field("name"), role: field("role"), email: field("email"), phone: field("phone") };
+  const res = await send(`/clients/${encodeURIComponent(clientId)}`, "PATCH",
+                         { key_personnel: [...(client.key_personnel ?? []), person] });
+  if (!res.ok) return refusal(res);
+  revalidatePath(`/clients/${clientId}`);
+  revalidatePath(`/engagements/${engagementId}`, "layout");
+  const back = engagementReturn(formData);
+  if (back) redirect(back);
+  return { success: `${person.name} added to key contacts.` };
 }
 
 export async function createEngagement(_prev: FormState, formData: FormData): Promise<FormState> {

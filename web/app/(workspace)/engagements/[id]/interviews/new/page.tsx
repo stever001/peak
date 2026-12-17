@@ -10,13 +10,14 @@ export default async function NewInterviewPage(props: PageProps<"/engagements/[i
     apiGet<{ engagement: Engagement }>(`/engagements/${encodeURIComponent(id)}`),
     apiGet<{ discovery: Discovery }>(`/engagements/${encodeURIComponent(id)}/discovery`),
   ]);
+  const here = `/engagements/${engagement.id}/interviews/new`;
   return (
     <>
-      <PageHeader title="Start interview"
-                  intro={`${engagement.engagement_label ?? "Engagement"} · ${engagement.client.name ?? ""}`} />
+      <PageHeader title="Start interview" />
       <InterviewStartForm action={startInterview.bind(null, engagement.id)}
                           keyPersonnel={discovery.key_personnel}
-                          cancelHref={`/engagements/${engagement.id}#discovery`} />
+                          addContactHref={`/engagements/${engagement.id}/contacts?return_to=${encodeURIComponent(here)}#add-contact`}
+                          cancelHref={`/engagements/${engagement.id}/interviews`} />
     </>
   );
 }

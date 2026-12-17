@@ -698,7 +698,8 @@ def static_checks():
           not re.search(r"\.docx|download|release-packages|lead-approval",
                         listing + read("web/components/proposal-forms.tsx"), re.I))
     check("the engagement page and roadmap link to the proposals",
-          "/proposals" in read("web/app/(workspace)/engagements/[id]/page.tsx")
+          # Phase 235: every engagement page links to them through the engagement navigation.
+          "/proposals" in read("web/components/engagement-nav.tsx")
           and "/proposals" in read("web/app/(workspace)/engagements/[id]/roadmap/page.tsx"))
     check("the Phase 230 target is in make validate",
           re.search(r"^validate: .*\bvalidate-phase230\b", read("Makefile"), re.M) is not None)

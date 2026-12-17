@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-type Item = { href: string; label: string; icon: string };
+type Item = { href: string; label: string; icon: string; also?: string[] };
+
+/** Phase 235: pages that belong to an engagement also select Engagements. */
+const isActive = (pathname: string, item: Item) =>
+  [item.href, ...(item.also ?? [])].some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
 const ICONS: Record<string, string> = {
   dashboard: "M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6v-9h-6v9Zm0-16v5h6V4h-6Z",
@@ -27,7 +31,8 @@ export function navItems(isAdmin: boolean): Item[] {
   const items: Item[] = [
     { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
     { href: "/clients", label: "Clients", icon: "clients" },
-    { href: "/engagements", label: "Engagements", icon: "engagements" },
+    { href: "/engagements", label: "Engagements", icon: "engagements",
+      also: ["/interviews", "/phases", "/observations"] },
     { href: "/questions", label: "Questions", icon: "questions" },
   ];
   if (isAdmin) items.push({ href: "/consultants", label: "Consultants", icon: "consultants" });
@@ -40,7 +45,7 @@ export function SidebarNav({ isAdmin }: { isAdmin: boolean }) {
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
       {navItems(isAdmin).map((item) => {
-        const active = pathname.startsWith(item.href);
+        const active = isActive(pathname, item);
         return (
           <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}
                 className={`flex min-h-touch items-center gap-3 rounded-peak border-l-4 px-4 text-base font-medium ${
@@ -66,7 +71,7 @@ export function BottomNav({ isAdmin }: { isAdmin: boolean }) {
          className="fixed inset-x-0 bottom-0 z-10 grid border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
          style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
       {items.map((item) => {
-        const active = pathname.startsWith(item.href);
+        const active = isActive(pathname, item);
         return (
           <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined}
                 className={`flex min-h-16 flex-col items-center justify-center gap-1 border-t-4 text-xs font-medium ${

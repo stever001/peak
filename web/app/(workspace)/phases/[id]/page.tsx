@@ -24,9 +24,9 @@ export default async function PhasePage(props: PageProps<"/phases/[id]">) {
 
   return (
     <>
-      <Link href={`/engagements/${p.engagement_id}#work-plans`}
+      <Link href={`/engagements/${p.engagement_id}/work-plans`}
             className="mb-4 inline-flex min-h-touch items-center text-sm font-medium text-brand">
-        ← Engagement
+        ← Work plans
       </Link>
       <div className="mb-2"><PhaseStatusPill status={p.status} /></div>
       <PageHeader title={p.title} intro={p.scope_summary} />

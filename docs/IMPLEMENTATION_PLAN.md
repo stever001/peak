@@ -4814,6 +4814,27 @@ Proposal; CLOSED in production (2026-12-13). Implementation `b84fb98`; pin `dd35
   Authorized work rests on a consultant-recorded acceptance. No synthetic data.
 - [ ] Task generation, execution, billing, payment, portal and e-signature: not in scope.
 
+### Phase 235: Consultant navigation and workspace usability
+
+Usability; IMPLEMENTED (local), awaiting evaluation. Baseline `cc7eb8d`. Record:
+[`PHASE235_CONSULTANT_NAVIGATION_WORKSPACE_USABILITY.md`](PHASE235_CONSULTANT_NAVIGATION_WORKSPACE_USABILITY.md).
+
+- [x] Persistent, sticky engagement navigation on every engagement page, nested pages included:
+  client and engagement, Overview, Contacts, Interviews, Observations, Assessment, Roadmap,
+  Proposals, Work plans and Reports, the selected section highlighted, unfinished counts.
+  Desktop, tablet and phone.
+- [x] Quick actions: add key contact, start new interview, record observation, add supplemental
+  question. All reuse the existing forms and endpoints.
+- [x] Key contacts are added inside the engagement, with a return path. They are offered at once
+  when starting an interview.
+- [x] Nonlinear interviews: Save & exit, several unfinished at once, resume, review saved answers,
+  unsaved-answer warning. Completion stays explicit. Nothing goes into browser storage.
+- [x] Overview "Continue where you left off" lists unfinished interviews and phases.
+- [x] No API, migration, grant or dependency change. Governance is unchanged.
+- [x] Factory reuse patterns documented in the record. Nothing was extracted.
+- [ ] Independent evaluation; Vercel deploy of the pushed commit (automatic). No Render deploy or
+  migration is needed.
+
 **Still to do:**
 
 - Persistence model and data retention/privacy strategy (prerequisite for storing

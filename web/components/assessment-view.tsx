@@ -297,7 +297,7 @@ export function AssessmentView({ a, engagementId, evidence, origins, history, ro
         ) : (
           <p className="text-ink-muted">
             No North Star recorded.{" "}
-            <Link href={`/engagements/${engagementId}#discovery`} className="inline-flex min-h-touch items-center font-medium text-brand">Set one in Discovery</Link>.
+            <Link href={`/engagements/${engagementId}#north-star`} className="inline-flex min-h-touch items-center font-medium text-brand">Set one on the overview</Link>.
           </p>
         )}
       </Section>
@@ -306,7 +306,7 @@ export function AssessmentView({ a, engagementId, evidence, origins, history, ro
         {d?.available ? <Coverage c={d.coverage} /> : (
           <p className="text-ink-muted">
             No discovery material recorded.{" "}
-            <Link href={`/engagements/${engagementId}#discovery`} className="inline-flex min-h-touch items-center font-medium text-brand">Start an interview</Link>.
+            <Link href={`/engagements/${engagementId}/interviews/new`} className="inline-flex min-h-touch items-center font-medium text-brand">Start an interview</Link>.
           </p>
         )}
       </Section>

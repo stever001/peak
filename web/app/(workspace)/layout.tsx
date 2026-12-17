@@ -33,7 +33,8 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
       </aside>
 
       {/* Phone: compact top bar */}
-      <header className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-brand px-4 py-2 text-on-brand md:hidden">
+      {/* Fixed height: the engagement navigation (Phase 235) sticks just below it (top-16). */}
+      <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 bg-brand px-4 text-on-brand md:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <PeakMark inverted />
           <p className="truncate font-medium">{me.name}</p>

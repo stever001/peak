@@ -95,13 +95,20 @@ export type Client = {
 
 export type ConsultantOption = { id: string; name: string };
 
+/** Phase 235: one GET per path per render pass, so a shared layout (the engagement navigation) and its
+ *  page read the same record once. Results are read-only; a new request (e.g. after an action) refetches. */
+const getOnce = cache(async (path: string): Promise<{ status: number; ok: boolean; body: unknown }> => {
+  const res = await apiFetch(path);
+  return { status: res.status, ok: res.ok, body: res.ok ? await res.json() : null };
+});
+
 /** GET a workspace resource: 401 -> /login, 404 -> not-found page. */
 export async function apiGet<T>(path: string): Promise<T> {
-  const res = await apiFetch(path);
+  const res = await getOnce(path);
   if (res.status === 401) redirect("/login");
   if (res.status === 404) notFound();
   if (!res.ok) throw new Error(`Peak API ${path} failed (${res.status})`);
-  return (await res.json()) as T;
+  return res.body as T;
 }
 
 // --- Phase 204: discovery / interview workflow ------------------------------------------------

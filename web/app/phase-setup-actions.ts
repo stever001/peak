@@ -32,7 +32,7 @@ const roadmapPath = (engagementId: string) => `/engagements/${engagementId}/road
 
 function refreshEngagement(engagementId: string) {
   revalidatePath(roadmapPath(engagementId));
-  revalidatePath(`/engagements/${engagementId}`);
+  revalidatePath(`/engagements/${engagementId}`, "layout");
 }
 
 // --- Roadmap -------------------------------------------------------------------------------------

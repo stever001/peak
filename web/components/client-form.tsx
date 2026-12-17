@@ -23,10 +23,12 @@ function Text({ name, label, value, type = "text", wide, required }: {
   );
 }
 
-export function ClientForm({ action, client, cancelHref, submitLabel, internalTestDefault = false }: {
+export function ClientForm({ action, client, cancelHref, submitLabel, internalTestDefault = false, returnTo }: {
   action: Action; client?: Client; cancelHref: string; submitLabel: string;
   /** Phase 215: opened from the engagement form's "Create internal test client". */
   internalTestDefault?: boolean;
+  /** Phase 235: when editing from an engagement, the engagement page to return to after saving. */
+  returnTo?: string;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const [people, setPeople] = useState<KeyPerson[]>(client?.key_personnel ?? []);
@@ -35,6 +37,7 @@ export function ClientForm({ action, client, cancelHref, submitLabel, internalTe
 
   return (
     <form action={formAction} className="space-y-6">
+      {client && returnTo && <input type="hidden" name="return_to" value={returnTo} />}
       <section className="peak-card">
         <h2 className="mb-4 text-lg font-semibold">Company</h2>
         <div className="grid gap-4 sm:grid-cols-2">

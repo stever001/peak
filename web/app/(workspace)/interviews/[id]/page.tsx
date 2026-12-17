@@ -26,19 +26,17 @@ export default async function InterviewPage(props: PageProps<"/interviews/[id]">
 
   return (
     <>
-      <Link href={`/engagements/${s.engagement.id}#discovery`}
-            className="mb-4 inline-flex min-h-touch items-center text-sm font-medium text-brand">
-        ← {s.engagement.name ?? "Engagement"}
-      </Link>
+      <span className={`mb-2 inline-flex rounded-full px-3 py-1 text-xs font-semibold text-ink ${open ? "bg-highlight" : "bg-line"}`}>
+        {open ? "Unfinished" : `Completed${s.completed_at ? ` ${formatDate(s.completed_at)}` : ""}`}
+      </span>
       <PageHeader title={`Interview: ${s.interviewee_name}`}
-                  intro={[s.interviewee_title, s.client.name, s.conducted_by && `with ${s.conducted_by}`,
+                  intro={[s.interviewee_title, s.conducted_by && `with ${s.conducted_by}`,
                           formatDate(s.started_at)].filter(Boolean).join(" · ")} />
 
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex-1">
           <p className="mb-2 text-sm text-ink-muted">
             {answered} of {s.questions.length} shown questions answered
-            {open ? "" : " · completed"}
           </p>
           <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
             <div className="h-full bg-brand" style={{ width: `${s.questions.length ? (answered / s.questions.length) * 100 : 0}%` }} />
@@ -72,7 +70,8 @@ export default async function InterviewPage(props: PageProps<"/interviews/[id]">
               {step.category} · Question {index + 1} of {s.questions.length}
             </p>
             <h2 className="mb-5 text-xl font-semibold md:text-2xl">{step.prompt}</h2>
-            <AnswerStepForm action={saveAnswer.bind(null, s.id, step.id)} step={step} hasPrev={index > 0} />
+            <AnswerStepForm key={`${step.id}:${step.answer ?? ""}`} action={saveAnswer.bind(null, s.id, step.id)}
+                            step={step} hasPrev={index > 0} exitTo={`/engagements/${s.engagement.id}/interviews`} />
           </section>
           <nav aria-label="Questions" className="peak-card hidden max-h-[70vh] overflow-y-auto lg:block">
             <ol className="space-y-1">

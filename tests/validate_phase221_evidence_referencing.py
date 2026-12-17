@@ -363,7 +363,8 @@ def static_checks():
           re.search(r"export async function getEngagementEvidence.{0,400}?\}\s*catch \{\s*return null;",
                     api, re.S) is not None and "if (!res.ok) return null;" in api)
     check("the pages degrade when linking is unavailable",
-          "evidence={ev && {" in ui["web/app/(workspace)/engagements/[id]/page.tsx"]
+          # Phase 235 moved the engagement's observations to their own page.
+          "evidence={ev && {" in read("web/app/(workspace)/engagements/[id]/observations/page.tsx")
           and "ev ? {" in ui["web/app/(workspace)/observations/[id]/edit/page.tsx"]
           and "observation_evidence ? {" in
           ui["web/app/(workspace)/engagements/[id]/assessment/page.tsx"])

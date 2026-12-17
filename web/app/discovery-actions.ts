@@ -31,7 +31,7 @@ export async function saveNorthStar(
     north_star_context: text(formData, "north_star_context"),
   });
   if (!res.ok) return refusal(res);
-  revalidatePath(`/engagements/${engagementId}`);
+  revalidatePath(`/engagements/${engagementId}`, "layout");
   return { success: "North Star saved." };
 }
 
@@ -47,13 +47,30 @@ export async function startInterview(
   });
   if (!res.ok) return refusal(res);
   const { session } = await res.json();
+  revalidatePath(`/engagements/${engagementId}`, "layout");
   redirect(`/interviews/${session.id}`);
 }
 
-/** Save one answer, then move to the next / previous shown question or stay. */
+/** Save one answer, then move to the next / previous shown question, stay, or leave (Phase 235). */
 export async function saveAnswer(
   sessionId: string, questionId: string, _prev: FormState, formData: FormData,
 ): Promise<FormState> {
+  const intent = text(formData, "intent");
+  if (intent === "exit") {
+    // Save & exit: save only an answer that changed, and leave the interview unfinished.
+    const to = text(formData, "exit_to");
+    const exitTo = to.startsWith("/engagements/") ? to : "/engagements";
+    if (text(formData, "dirty") === "1") {
+      const res = await send(
+        `/sessions/${encodeURIComponent(sessionId)}/answers/${encodeURIComponent(questionId)}`, "PUT",
+        { answer: text(formData, "answer") },
+      );
+      if (!res.ok) return refusal(res);
+    }
+    revalidatePath(`/interviews/${sessionId}`);
+    revalidatePath(exitTo.split(/[?#]/)[0], "layout");
+    redirect(exitTo);
+  }
   const res = await send(
     `/sessions/${encodeURIComponent(sessionId)}/answers/${encodeURIComponent(questionId)}`, "PUT",
     { answer: text(formData, "answer") },
@@ -62,7 +79,6 @@ export async function saveAnswer(
   const { session } = (await res.json()) as { session: InterviewSession };
   const ids = session.questions.map((q) => q.id);
   const at = ids.indexOf(questionId);
-  const intent = text(formData, "intent");
   const target = intent === "prev" ? ids[at - 1] : intent === "next" ? ids[at + 1] : questionId;
   revalidatePath(`/interviews/${sessionId}`);
   redirect(target ? `/interviews/${sessionId}?q=${target}` : `/interviews/${sessionId}?review=1`);
@@ -71,6 +87,8 @@ export async function saveAnswer(
 export async function completeInterview(sessionId: string): Promise<void> {
   const res = await send(`/sessions/${encodeURIComponent(sessionId)}/complete`, "POST");
   if (res.status === 401) redirect("/login");
+  const engagementId = res.ok ? (await res.json().catch(() => null))?.session?.engagement?.id : null;
+  if (engagementId) revalidatePath(`/engagements/${engagementId}`, "layout");
   revalidatePath(`/interviews/${sessionId}`);
   redirect(`/interviews/${sessionId}`);
 }
@@ -105,7 +123,7 @@ export async function createObservation(
     ...observationBody(formData), ...(sessionId ? { session_id: sessionId } : {}),
   });
   if (!res.ok) return refusal(res);
-  revalidatePath(`/engagements/${engagementId}`);
+  revalidatePath(`/engagements/${engagementId}`, "layout");
   return { success: "Observation recorded." };
 }
 
@@ -119,7 +137,7 @@ export async function createTaskObservation(
   revalidatePath(`/phases/${phaseId}/tasks/${taskId}`);
   revalidatePath(`/phases/${phaseId}/record`);
   revalidatePath(`/phases/${phaseId}`);
-  revalidatePath(`/engagements/${engagementId}`);
+  revalidatePath(`/engagements/${engagementId}`, "layout");
   return { success: "Observation recorded." };
 }
 
@@ -165,8 +183,8 @@ export async function updateObservation(
   const res = await send(`/observations/${encodeURIComponent(observationId)}`, "PATCH",
                          observationBody(formData));
   if (!res.ok) return refusal(res);
-  revalidatePath(`/engagements/${engagementId}`);
-  redirect(`/engagements/${engagementId}#discovery`);
+  revalidatePath(`/engagements/${engagementId}`, "layout");
+  redirect(`/engagements/${engagementId}/observations`);
 }
 
 // --- Question pool -----------------------------------------------------------------------------

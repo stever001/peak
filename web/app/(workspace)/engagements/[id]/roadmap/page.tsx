@@ -197,9 +197,6 @@ export default async function RoadmapPage(props: PageProps<"/engagements/[id]/ro
 
   return (
     <>
-      <Link href={`/engagements/${e.id}#work-plans`} className="mb-4 inline-flex min-h-touch items-center text-sm font-medium text-brand">
-        ← {e.engagement_label ?? "Engagement"}
-      </Link>
       <PageHeader title="Roadmap and phase setup"
                   intro="Decide which proposed work is worth doing, turn accepted work into an engagement phase, record the client's authorization, and load the work plan." />
 

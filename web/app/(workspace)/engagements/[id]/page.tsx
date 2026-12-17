@@ -1,54 +1,39 @@
 import Link from "next/link";
 
 import { deleteInternalTestEngagement } from "@/app/workspace-actions";
-import { DiscoverySection } from "@/components/discovery-section";
+import { NorthStarCard, UnfinishedInterviews } from "@/components/discovery-section";
 import { Detail } from "@/components/field";
 import { InternalTestBadge } from "@/components/internal-test-badge";
 import { InternalTestDeleteForm } from "@/components/internal-test-delete-form";
 import { PageHeader } from "@/components/page-header";
+import { PhaseSetupCard } from "@/components/phase-setup-parts";
 import { StatusBadge } from "@/components/status-badge";
-import { WorkPlanSection } from "@/components/work-plan-section";
 import {
-  apiGet, apiPublicUrl, getEngagementEvidence, requireConsultant, type Discovery, type Engagement, type EngagementPhaseSummary, type Roadmap,
+  apiGet, requireConsultant, type Discovery, type Engagement, type EngagementPhaseSummary,
 } from "@/lib/api";
 
 export default async function EngagementPage(props: PageProps<"/engagements/[id]">) {
   const me = await requireConsultant();
   const { id } = await props.params;
-  const [{ engagement: e }, { discovery }, { phases }, { roadmap }, ev] = await Promise.all([
+  const [{ engagement: e }, { discovery }, { phases }] = await Promise.all([
     apiGet<{ engagement: Engagement }>(`/engagements/${encodeURIComponent(id)}`),
     apiGet<{ discovery: Discovery }>(`/engagements/${encodeURIComponent(id)}/discovery`),
     apiGet<{ phases: EngagementPhaseSummary[] }>(`/engagements/${encodeURIComponent(id)}/phases`),
-    apiGet<{ roadmap: Roadmap }>(`/engagements/${encodeURIComponent(id)}/roadmap`),
-    getEngagementEvidence(id),
   ]);
+  // Phase 235: what is still open, wherever it is, so the consultant can pick any of it up.
+  const openPhases = phases.filter((p) => p.status !== "completed");
+  const openInterviews = discovery.sessions.some((s) => s.status === "in_progress");
   return (
     <>
-      <Link href="/engagements" className="mb-4 inline-flex min-h-touch items-center text-sm font-medium text-brand">
-        ← All engagements
-      </Link>
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <PageHeader title={e.engagement_label ?? "Untitled engagement"} />
           {e.engagement_classification === "internal_test" && <InternalTestBadge deleted={e.source_status === "deleted"} />}
         </div>
-        <div className="flex shrink-0 flex-wrap gap-3">
-          <Link href={`/engagements/${e.id}/assessment`} className="peak-button">
-            Internal assessment
-          </Link>
-          <Link href={`/engagements/${e.id}/final-report`}
-                className="inline-flex min-h-touch shrink-0 items-center justify-center rounded-peak border border-line bg-surface px-6 font-medium hover:border-brand">
-            Final report
-          </Link>
-          <Link href={`/engagements/${e.id}/proposals`}
-                className="inline-flex min-h-touch shrink-0 items-center justify-center rounded-peak border border-line bg-surface px-6 font-medium hover:border-brand">
-            Draft proposals
-          </Link>
-          <Link href={`/engagements/${e.id}/edit`}
-                className="inline-flex min-h-touch shrink-0 items-center justify-center rounded-peak border border-line bg-surface px-6 font-medium hover:border-brand">
-            Edit engagement
-          </Link>
-        </div>
+        <Link href={`/engagements/${e.id}/edit`}
+              className="inline-flex min-h-touch shrink-0 items-center justify-center rounded-peak border border-line bg-surface px-6 font-medium hover:border-brand">
+          Edit engagement
+        </Link>
       </div>
       {e.source_status === "deleted" && (
         <p className="peak-card mb-6">
@@ -69,8 +54,23 @@ export default async function EngagementPage(props: PageProps<"/engagements/[id]
           </div>
         </dl>
       </section>
-      <WorkPlanSection engagementId={e.id} phases={phases} roadmap={roadmap} />
-      <DiscoverySection engagementId={e.id} d={discovery} evidence={ev && { ev, apiUrl: apiPublicUrl() }} />
+
+      {(openInterviews || openPhases.length > 0) && (
+        <section className="mt-8 space-y-3" aria-labelledby="unfinished">
+          <h2 id="unfinished" className="text-xl font-semibold text-brand">Continue where you left off</h2>
+          <UnfinishedInterviews d={discovery} />
+          {openPhases.length > 0 && (
+            <ul className="grid gap-3 lg:grid-cols-2">
+              {openPhases.map((p) => <li key={p.id}><PhaseSetupCard phase={p} /></li>)}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {discovery.discovery_enabled && (
+        <div className="mt-8"><NorthStarCard engagementId={e.id} d={discovery} /></div>
+      )}
+
       {me.role === "admin" && e.engagement_classification === "internal_test" && e.source_status === "active" && (
         <InternalTestDeleteForm action={deleteInternalTestEngagement.bind(null, e.id)}
                                 label={e.engagement_label ?? ""} />

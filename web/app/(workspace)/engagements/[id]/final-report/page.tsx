@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { ArtifactReviewPanel } from "@/components/artifact-review-panel";
 import { FinalReportView } from "@/components/final-report-view";
 import { InternalTestBadge } from "@/components/internal-test-badge";
@@ -25,14 +23,9 @@ export default async function FinalReportPage(props: PageProps<"/engagements/[id
   ]);
   return (
     <>
-      <Link href={`/engagements/${engagement.id}`}
-            className="mb-4 inline-flex min-h-touch items-center text-sm font-medium text-brand">
-        ← {engagement.engagement_label ?? "Engagement"}
-      </Link>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <PageHeader title="Final report (internal draft)"
-                      intro={`${engagement.client.name} · ${engagement.engagement_label ?? "Untitled engagement"}`} />
+          <PageHeader title="Final report (internal draft)" />
           {engagement.engagement_classification === "internal_test" && (
             <InternalTestBadge deleted={engagement.source_status === "deleted"} />
           )}
@@ -42,10 +35,6 @@ export default async function FinalReportPage(props: PageProps<"/engagements/[id
           <a href={`/engagements/${engagement.id}/final-report/docx`} download className="peak-button shrink-0">
             Download DOCX
           </a>
-          <Link href={`/engagements/${engagement.id}/assessment`}
-                className="inline-flex min-h-touch shrink-0 items-center justify-center rounded-peak border border-line bg-surface px-6 font-medium hover:border-brand">
-            Internal assessment
-          </Link>
         </div>
       </div>
       <ArtifactReviewPanel review={review} engagementId={engagement.id} meId={me.id}

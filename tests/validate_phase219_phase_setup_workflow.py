@@ -482,7 +482,8 @@ def static_checks():
           and "nextTask(plan)" in phase_page)
     check("the engagement page opens the roadmap and phase setup",
           "/roadmap`" in ui["web/components/work-plan-section.tsx"]
-          and "roadmap={roadmap}" in read("web/app/(workspace)/engagements/[id]/page.tsx"))
+          # Phase 235 moved the section to the engagement's Work plans page.
+          and "roadmap={roadmap}" in read("web/app/(workspace)/engagements/[id]/work-plans/page.tsx"))
     roadmap_page = ui["web/app/(workspace)/engagements/[id]/roadmap/page.tsx"]
     check("suggestions are labelled as computed and not saved, apart from stored items",
           "Suggested by Peak · not saved" in roadmap_page and "On the roadmap" in roadmap_page

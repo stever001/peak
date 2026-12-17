@@ -40,7 +40,7 @@ export default async function EditObservationPage(props: PageProps<"/observation
       <div className="peak-card">
         <ObservationForm action={updateObservation.bind(null, o.id, o.engagement_id)} observation={o}
                          questions={options} submitLabel="Save changes"
-                         evidence={ev ? { available: ev.available, linkedIds: linked.map((e) => e.id), apiUrl } : undefined} cancelHref={`/engagements/${o.engagement_id}#discovery`} />
+                         evidence={ev ? { available: ev.available, linkedIds: linked.map((e) => e.id), apiUrl } : undefined} cancelHref={`/engagements/${o.engagement_id}/observations`} />
       </div>
     </>
   );

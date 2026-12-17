@@ -53,7 +53,7 @@ function Overview({ r, engagementId }: { r: FinalReport; engagementId: string })
         ) : (
           <p className="text-ink-muted">
             No North Star recorded.{" "}
-            <Link href={`/engagements/${engagementId}#discovery`} className="font-medium text-brand">Set one in Discovery</Link>.
+            <Link href={`/engagements/${engagementId}#north-star`} className="font-medium text-brand">Set one on the overview</Link>.
           </p>
         )}
       </div>
