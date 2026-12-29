@@ -4847,7 +4847,7 @@ Usability; **CLOSED in production (2026-12-17)**. Baseline `cc7eb8d`; commits `b
 
 ### Phase 236: Consultant password management and recovery
 
-Security; IMPLEMENTED. Baseline `98e2428`. Record:
+Security; DEPLOYED (2026-12-29); email recovery not operational, closure pending. Baseline `98e2428`. Record:
 [`PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md`](PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md).
 
 - [x] My Account → Security password change: current password checked, other sessions revoked,
@@ -4862,9 +4862,14 @@ Security; IMPLEMENTED. Baseline `98e2428`. Record:
 - [x] Migration `032_consultant_credential_recovery`: six insert-only tables, no grant change.
   Session generations revoke stateless cookies.
 - [x] Standard-library SMTP delivery adapter. Unconfigured means safe, retryable failure.
-- [x] `make validate-phase236`: 15 groups, 112 assertions. Full `make validate` passes.
-- [ ] Production: migration 032, verifier pin, Render deploy, read-only checks, snapshot.
-- [ ] SMTP configuration on Render, then a production test with a safe test account.
+- [x] `make validate-phase236`: 15 groups, 113 assertions (112 plus the verifier-pin check).
+  Full `make validate` passes.
+- [x] Production (2026-12-29):
+  - migration 032 and verifier pin `79257c0`;
+  - Render `dep-dcq25ebrjlhs73es1a40` and Vercel `79257c0`;
+  - read-only post-deploy checks; new baseline snapshot.
+- [ ] SMTP configuration on Render, then a production test with a safe test account. Email
+  recovery is not operational until then, and the phase is not closed.
 
 **Still to do:**
 

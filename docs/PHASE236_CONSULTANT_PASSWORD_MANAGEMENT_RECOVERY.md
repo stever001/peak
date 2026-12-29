@@ -186,8 +186,8 @@ Without these the feature is deployed but cannot send:
 ## Validation
 
 - `make validate-phase236` (`tests/validate_phase236_consultant_password_recovery.py`, offline,
-  temporary SQLite, recording delivery, no email sent): **15 test groups, 112 assertions, 0
-  failures.** It covers:
+  temporary SQLite, recording delivery, no email sent): **15 test groups, 113 assertions, 0
+  failures** (112 at implementation, plus the verifier-pin check). It covers:
   - change password and its refusals and throttle;
   - neutral requests; redemption; expiry; supersession; Admin cancel;
   - a staged concurrent redemption and a staged concurrent issuance;
@@ -254,6 +254,64 @@ Reusable, product-neutral components (documented, not extracted):
 The Peak-specific parts are the copy, the Admin page and the `consultants` table name. Portability
 validation: **not performed.** No second product exercised these components.
 
-## Production record
+## Production record (2026-12-29)
 
-Pending. See the deployment section once completed.
+**Status: deployed; schema, routes and session controls verified read-only. Email recovery and
+activation are NOT operational:** SMTP is unconfigured, and no message has been sent or received.
+Password change, the reset and activation flows, and the Admin actions have not been exercised in
+production. No account, token, credential or event was created; every new table is empty.
+
+**Preflight (read-only, 2026-12-29T20:38Z).**
+- The repository was clean at `d57ae59`. `/healthz` returned 200 three times. The API was still
+  `dd351d9`: the recovery request route returned 404.
+- Head `031`, 43 base tables. All tables and the runtime grants were identical to the Phase 235
+  baseline (table-data digest `fd1b1cf8…3b26`).
+- Verifier from a temporary worktree at `98e2428`: 496/496 and 11/11, 0 at risk. Phase 50 PASS.
+
+**Migration (2026-12-29T20:39:45Z).**
+- `031 → 032_consultant_credential_recovery` applied by the migration credential under the
+  production guard.
+- Head `032`, 49 base tables, the six new tables empty.
+- Every pre-existing table is unchanged apart from `alembic_version`. The `consultants` structure
+  and rows are unchanged (row digest `6da21463…a17d`).
+- Grants are unchanged. The runtime has no UPDATE or DELETE on the new tables.
+- Verifier pin `79257c0` at 032: 49 tables, 522/522 governed columns, 11/11, 0 at risk.
+
+**Release.**
+- Vercel production deploy of `79257c0`: `success`.
+- Render API `dep-dcq25ebrjlhs73es1a40` of `79257c0`, deployed by the operator after the
+  migration: **Live** (as reported by the operator). Auto-Deploy off.
+
+**Post-deploy checks (read-only, 2026-12-29T21:16Z).** These used only probes that write nothing.
+- `/healthz` 200 three times.
+- `POST /auth/password-reset/request` with a malformed email: 202 with the neutral body.
+- The `check` and `complete` routes for both resets and activations, with a well-formed unknown
+  token: 410 `invalid_link`. A 200-character token: 422.
+- Logged out, every account route returns 401:
+  - `POST /auth/password`
+  - `GET` and `POST /consultants`
+  - `/consultants/{id}/password-reset`, `/sessions/revoke`, `/recovery/revoke`, `/invitation`,
+    `/status` and `/account-events`
+  - `/auth/me`
+- An unknown route returns 404.
+- Web: `/login`, `/forgot-password`, `/reset-password` and `/activate` return 200; `/account` and
+  `/consultants` return 307 to sign-in.
+- Phase 50 PASS. Verifier 522/522 and 11/11, 0 at risk.
+- Grants are identical to the preflight snapshot. All 49 tables are identical to the
+  post-migration capture (digest `0130f946…afe5`). The new tables have 0 rows.
+
+**Operational snapshots.** These are outside Git, in the operator's private snapshot directory
+(files 600). They use the Phase 230 format, with a `consultants` structure and row digest in
+place of the proposal and roadmap sections.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_236_preflight.json` (head 031, 43 tables) | 2026-12-29T20:38:43Z | `3ba272bd8db3d1fa024272b5c216f3f67f9115f1b630ae2f1e4d4f537c3a541e` | `fd1b1cf8de01b8a50ee6494d618ee5235cad798fd20e7b4fcc7ee383b2d33b26` |
+| `prod_snapshot_236_postdeploy.json` (head 032, 49 tables; new baseline) | 2026-12-29T21:16:50Z | `bbf027ecb4c6b2d2a006894ad9acb9a98f8840d0c09d119191a75e738d7c007b` | `0130f946de1c66b89427f86146f46bb970a79cb469a4408748df811ebb1cafe5` |
+
+**Remaining before closure.**
+1. Set `PEAK_WEB_BASE_URL` and `PEAK_SMTP_*` on Render, and redeploy.
+2. Test end to end in production with a safe test account: a reset link received, redeemed and
+   replayed; an invitation activated; a password change; Revoke Sessions.
+   - These steps write account records.
+3. Only then record email recovery as operational.
