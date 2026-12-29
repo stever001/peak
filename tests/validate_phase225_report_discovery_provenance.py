@@ -88,7 +88,8 @@ def schema_checks():
                                                     "028_roadmap_item_recommendation_source.py",
                                                     "029_proposal_drafts.py",
                                                     "030_proposal_acceptances.py",
-                                                    "031_proposal_work_authorizations.py"}
+                                                    "031_proposal_work_authorizations.py",
+                                                    "032_consultant_credential_recovery.py"}
           and f"{HEAD}.py" in versions)
     check("the production verifier pin is 025 or a later applied head (it moved to 026 in Phase 226)",
           verifier_head_at_or_after(REPO_ROOT, read("tools/production_mysql_collation_verify.py"), HEAD))

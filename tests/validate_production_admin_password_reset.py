@@ -3,8 +3,9 @@
 
 Proves the tool resets only the password of the one Admin ``admin@peakinventorysolutions.com``:
 dry run by default; exact email; confirmation variable; production URL check; exactly one
-matching Admin; matching, valid entries; only ``password_hash`` changes; the new password signs
-in and the old one stops working; no password or hash is printed; no password argument exists.
+matching Admin; matching, valid entries; since Phase 236 the credential is appended (no
+``consultants`` row changes) and sessions are revoked; the new password signs in and the old one
+stops working; no password or hash is printed; no password argument exists.
 
 Exit status: 0 all checks passed; 1 a check failed.
 """
@@ -106,9 +107,21 @@ def main() -> int:
         code, out = run(execute, f, (NEW, NEW))
         after = rows(f)
         check("--execute resets and reports success", code == 0 and "RESET" in out)
-        check("only the target's password_hash changed",
-              after[admin][:4] == before[admin][:4] and after[admin][4] != before[admin][4]
-              and all(after[k] == v for k, v in before.items() if k != admin))
+        check("no consultants row changed (Phase 236: the credential is appended, not updated)",
+              after == before)
+        from sqlalchemy import select
+
+        from peak.db import models as m
+
+        with f() as s:
+            creds = [(c.consultant_id, c.source_type, c.actor_type)
+                     for c in s.scalars(select(m.ConsultantCredential))]
+            revoked = [r.consultant_id for r in s.scalars(select(m.ConsultantSessionRevocation))]
+            statuses = list(s.scalars(select(m.ConsultantAccountStatusChange)))
+        check("exactly one operator_reset credential, for the target only",
+              creds == [(admin, "operator_reset", "operator")])
+        check("the target's sessions are revoked; account status is not touched",
+              revoked == [admin] and statuses == [])
         check("the new password signs in; the old one no longer does",
               accounts.authenticate(f, TARGET, NEW) is not None
               and accounts.authenticate(f, TARGET, OLD) is None)
@@ -133,8 +146,9 @@ def main() -> int:
           "--password" not in src and "PASSWORD\"" not in src.replace("RESET_CONFIRM", ""))
     check("the password comes from getpass and Peak's own hasher",
           "getpass.getpass" in src and "account_service._hasher.hash" in src)
-    check("the only column written is password_hash",
-          src.count(".values(") == 1 and ".values(password_hash=new_hash)" in src)
+    check("no UPDATE: the credential is appended through the shared Phase 236 path",
+          ".values(" not in src and " update(" not in src and "import select, update" not in src
+          and "security.operator_set_password(session, target_id, new_hash)" in src)
 
     print("\n========================================================")
     print(f"  failures : {len(_failures)}")

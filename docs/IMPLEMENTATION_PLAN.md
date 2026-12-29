@@ -4845,6 +4845,27 @@ Usability; **CLOSED in production (2026-12-17)**. Baseline `cc7eb8d`; commits `b
 - Deferred: concurrent contact editing, which needs an API change. Factory nomination retained:
   Contextual Workspace Navigation and Work Continuity.
 
+### Phase 236: Consultant password management and recovery
+
+Security; IMPLEMENTED. Baseline `98e2428`. Record:
+[`PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md`](PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md).
+
+- [x] My Account → Security password change: current password checked, other sessions revoked,
+  this browser re-issued.
+- [x] Forgot password? with one neutral answer; single-use 60-minute reset links in the URL
+  fragment; atomic redemption that revokes every session; no automatic sign-in.
+- [x] Account status (pending activation, active, suspended, disabled) separate from recovery
+  state; eligibility checked at issue and at redemption; recovery never changes status.
+- [x] Invitation-only onboarding with 72-hour activation links (separate token purpose).
+- [x] Admin: Send Password Reset, Resend invitation, Cancel pending link, Revoke Sessions,
+  Suspend / Disable / Reinstate. Server-side Admin checks on every one.
+- [x] Migration `032_consultant_credential_recovery`: six insert-only tables, no grant change.
+  Session generations revoke stateless cookies.
+- [x] Standard-library SMTP delivery adapter. Unconfigured means safe, retryable failure.
+- [x] `make validate-phase236`: 15 groups, 112 assertions. Full `make validate` passes.
+- [ ] Production: migration 032, verifier pin, Render deploy, read-only checks, snapshot.
+- [ ] SMTP configuration on Render, then a production test with a safe test account.
+
 **Still to do:**
 
 - Persistence model and data retention/privacy strategy (prerequisite for storing

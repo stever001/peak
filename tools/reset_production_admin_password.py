@@ -1,9 +1,17 @@
 #!/usr/bin/env python3
 """Reset the password of the one production Peak Admin, ``admin@peakinventorysolutions.com``.
 
-A narrow recovery tool, not a general password-reset feature: it can change exactly one column
-(``password_hash``) of exactly one row, the Admin whose email is ``TARGET_EMAIL``. It cannot reset
-any other account, change an email, role, id or ``created_at``, or create an account.
+A narrow break-glass tool, not the general password-reset feature (that is Phase 236's emailed
+reset link): it replaces the credential of exactly one account, the Admin whose email is
+``TARGET_EMAIL``. It cannot reset any other account, change an email, role, id, ``created_at`` or
+account status, or create an account.
+
+**Phase 236.** The credential is no longer written by updating ``consultants.password_hash``: it is
+appended as a ``consultant_credentials`` row (``source_type='operator_reset'``) through
+``peak.accounts.security.operator_set_password``, which also ends any pending reset or activation
+link, revokes every session of the account and records an audit event. The ``consultants`` row is
+not changed at all. A suspended or disabled Admin stays suspended or disabled: only the Admin
+lifecycle actions change status.
 
 **Password.** Entered interactively without echo, twice. It is never accepted as an argument or an
 environment variable, and neither the password nor its hash is printed, logged or stored outside
@@ -22,9 +30,9 @@ reserves for migration and bootstrap tools. The production runtime role holds no
 ``consultants`` and none is granted for this. The URL is never printed.
 
 **Dry run by default.** Without ``--execute`` it checks the target and stops. With ``--execute`` it
-prompts, then in one transaction locks the row, re-checks it, updates only ``password_hash``,
-confirms id, email, role and ``created_at`` are unchanged, and commits. Afterwards it verifies that
-the new password signs in.
+prompts, then in one transaction locks the row, re-checks it, appends the credential, confirms
+the ``consultants`` row is unchanged, and commits. Afterwards it verifies the new password against
+the current credential and reports the (unchanged) account status.
 
 Usage (from the repository root, in your own terminal)::
 
@@ -123,9 +131,10 @@ def main(argv=None, session_factory=None, prompt=getpass.getpass, env=None) -> i
               "Pass --execute to write.")
         return 0
 
-    from sqlalchemy import select, update
+    from sqlalchemy import select
 
     from peak import accounts
+    from peak.accounts import security
     from peak.accounts import service as account_service
     from peak.db.models import Consultant
 
@@ -143,31 +152,30 @@ def main(argv=None, session_factory=None, prompt=getpass.getpass, env=None) -> i
             print("REFUSED: the target Admin changed before the write; nothing was written.")
             return 1
         before = _identity(row)
-        result = session.execute(
-            update(Consultant)
-            .where(Consultant.id == target_id, Consultant.email == TARGET_EMAIL,
-                   Consultant.role == "admin")
-            .values(password_hash=new_hash)
-            .execution_options(synchronize_session=False))
-        if result.rowcount != 1:
-            session.rollback()
-            print("REFUSED: the update did not match exactly one row; nothing was written.")
-            return 1
+        before_hash = row.password_hash
+        # Phase 236: append the credential (and end pending links, revoke sessions, audit) through
+        # the one shared path; the consultants row itself is never updated.
+        security.operator_set_password(session, target_id, new_hash)
+        session.flush()
         session.expire_all()
-        after = _identity(session.get(Consultant, target_id))
-        if after != before:
+        after_row = session.get(Consultant, target_id)
+        if _identity(after_row) != before or after_row.password_hash != before_hash:
             session.rollback()
-            print("REFUSED: identity columns would change; nothing was written.")
+            print("REFUSED: the consultants row would change; nothing was written.")
             return 1
         session.commit()
 
-    signed_in = accounts.authenticate(session_factory, TARGET_EMAIL, password)
+    with session_factory() as session:
+        status = security.account_status(session, target_id)
+        current = security._current_hash(session, session.get(Consultant, target_id))
+    verified = security._verify(current, password)
     del password
-    if not signed_in or signed_in["id"] != target_id:
-        print("FAILED: the password was written but the sign-in check did not pass.")
+    if not verified:
+        print("FAILED: the credential was written but the verification check did not pass.")
         return 1
-    print(f"RESET: password updated for Admin <{TARGET_EMAIL}> id={target_id}; "
-          "id, email, role and created_at unchanged; the new password signs in.")
+    print(f"RESET: password replaced for Admin <{TARGET_EMAIL}> id={target_id} (credential "
+          "appended; the consultants row is unchanged; pending links ended; sessions revoked); "
+          f"the new password verifies. Account status: {status} (not changed by this tool).")
     return 0
 
 

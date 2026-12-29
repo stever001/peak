@@ -75,9 +75,18 @@ RUNTIME_TABLE_PERSISTENCE = {
     "proposal_acceptances": APPEND_ONLY,
     # A phase authorized from a recorded client acceptance: create-only provenance (Phase 234).
     "proposal_work_authorizations": APPEND_ONLY,
-    # Consultant accounts are created by ``peak.accounts``. The only update (an Admin password
-    # reset) runs as the migration credential, never the runtime.
+    # Consultant accounts are created by ``peak.accounts`` and never updated by the runtime: since
+    # Phase 236 a password change, reset or activation appends a ``consultant_credentials`` row.
     "consultants": APPEND_ONLY,
+    # Phase 236 account security records, all written only by ``peak.accounts``: status history,
+    # credential history, recovery tokens and their one outcome, session revocations, audit events.
+    # Current state is the latest row, so none needs UPDATE.
+    "consultant_account_status_changes": APPEND_ONLY,
+    "consultant_credentials": APPEND_ONLY,
+    "consultant_recovery_requests": APPEND_ONLY,
+    "consultant_recovery_outcomes": APPEND_ONLY,
+    "consultant_session_revocations": APPEND_ONLY,
+    "consultant_account_events": APPEND_ONLY,
     # Controlled writers (Phase 17 onward): create-only.
     "agent_run_records": APPEND_ONLY,
     "agent_task_queue_records": APPEND_ONLY,

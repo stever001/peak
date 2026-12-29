@@ -29,7 +29,16 @@ Configuration (environment, read once in :func:`create_app`):
 - ``PEAK_EVIDENCE_STORAGE_BACKEND`` (``r2`` with ``PEAK_R2_*``, or ``filesystem`` with
   ``PEAK_EVIDENCE_FS_ROOT`` locally) — Phase 220 evidence storage
   (``peak.workspace.evidence_storage``); unset or incomplete means evidence capture is off;
-- ``PEAK_WEB_BASE_URL`` — the web app's origin, where a browser evidence upload is sent back to.
+- ``PEAK_WEB_BASE_URL`` — the web app's origin, where a browser evidence upload is sent back to,
+  and (Phase 236) the only origin a password-reset or activation link ever points at;
+- ``PEAK_SMTP_*`` — Phase 236 email delivery for those links (``peak.accounts.delivery``); unset
+  means no link can be sent, and each attempt is recorded as a retryable delivery failure.
+
+Phase 236 adds password management and recovery (``peak.accounts.security``): "My Account →
+Security" password change, public "Forgot password?" (always the same neutral answer), reset and
+activation link redemption, and the Admin actions Send Password Reset, Resend Invitation, Cancel
+Link, Revoke Sessions and Suspend / Disable / Reinstate. A session is valid only while its account
+is active and its generation is current.
 """
 
 from __future__ import annotations
@@ -39,7 +48,7 @@ import threading
 import time
 from typing import Dict, List, Literal, Optional, Union
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
@@ -67,10 +76,46 @@ class LoginIn(BaseModel):
 
 
 class ConsultantIn(BaseModel):
+    """Phase 236: an Admin invites; the consultant sets their own password from the email link.
+
+    ``extra="forbid"``: a ``password`` field is refused, so no Admin can set one.
+    """
+    model_config = ConfigDict(extra="forbid")
     name: str = Field(max_length=accounts.service.MAX_NAME_LENGTH)
     email: str = Field(max_length=accounts.service.MAX_EMAIL_LENGTH)
     role: Literal["admin", "consultant"]
-    password: str = Field(max_length=accounts.service.MAX_PASSWORD_LENGTH)
+
+
+_PW = accounts.service.MAX_PASSWORD_LENGTH
+
+
+class PasswordChangeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(max_length=_PW)
+    new_password: str = Field(max_length=_PW)
+    confirm_password: str = Field(max_length=_PW)
+
+
+class RecoveryRequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(max_length=accounts.service.MAX_EMAIL_LENGTH)
+
+
+class LinkIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(max_length=128)
+
+
+class LinkCompleteIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    token: str = Field(max_length=128)
+    new_password: str = Field(max_length=_PW)
+    confirm_password: str = Field(max_length=_PW)
+
+
+class AccountStatusIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: Literal["suspend", "disable", "reinstate"]
 
 
 class KeyPerson(BaseModel):
@@ -486,7 +531,11 @@ class LoginThrottle:
 def create_app(
     session_factory=None, secret_key: Optional[str] = None, secure_cookie: Optional[bool] = None,
     login_throttle: Optional[LoginThrottle] = None, evidence_store=_UNSET,
-    web_base_url: Optional[str] = None,
+    web_base_url: Optional[str] = None, delivery=None,
+    recovery_throttle: Optional[LoginThrottle] = None,
+    link_throttle: Optional[LoginThrottle] = None,
+    password_throttle: Optional[LoginThrottle] = None,
+    clock=None,
 ) -> FastAPI:
     """Build the app. Arguments override environment configuration (used by tests)."""
     runtime_url = ""
@@ -508,15 +557,43 @@ def create_app(
     if secure_cookie is None:
         secure_cookie = os.environ.get(INSECURE_COOKIE_ENV) != "1"
     throttle = login_throttle or LoginThrottle()
+    # Phase 236 limits, in memory and per process like the sign-in limiter. Recovery requests are
+    # keyed on the submitted email and answered neutrally when limited (the durable per-account
+    # hourly limit lives in peak.accounts.security). Link failures share one key: behind the
+    # Next.js server every browser has the same address, and a 256-bit token cannot be guessed.
+    recovery_limit = recovery_throttle or LoginThrottle(max_failures=5, window_seconds=900)
+    link_limit = link_throttle or LoginThrottle(max_failures=30, window_seconds=900)
+    password_limit = password_throttle or LoginThrottle(max_failures=5, window_seconds=900)
+    if delivery is None:
+        delivery = accounts.delivery.delivery_from_environment()
+    # A link may only point at the configured web origin, and only over HTTPS outside local dev.
+    link_base = (web_base_url if web_base_url.startswith("https://")
+                 or (web_base_url.startswith("http://") and not secure_cookie) else "")
+    security = accounts.security
+
+    def _now():
+        return clock() if clock is not None else security.utcnow()
 
     app = FastAPI(title="Peak web API", docs_url=None, redoc_url=None, openapi_url=None)
 
     def current_consultant(request: Request) -> dict:
-        cid = accounts.read_session_token(request.cookies.get(SESSION_COOKIE, ""), secret_key)
-        consultant = accounts.get_consultant(session_factory, cid) if cid else None
+        claims = accounts.read_session_claims(request.cookies.get(SESSION_COOKIE, ""), secret_key)
+        consultant = security.resolve_session(session_factory, *claims) if claims else None
         if consultant is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "not_authenticated")
         return consultant
+
+    def _set_session(response: Response, consultant_id: str, generation: int) -> str:
+        token = accounts.issue_session_token(consultant_id, secret_key, generation)
+        response.set_cookie(
+            SESSION_COOKIE, token, max_age=accounts.SESSION_MAX_AGE_SECONDS,
+            httponly=True, samesite="lax", secure=secure_cookie, path="/",
+        )
+        return token
+
+    def _account_error(exc: accounts.AccountError, statuses: Optional[dict] = None):
+        code = (statuses or {}).get(exc.code, status.HTTP_422_UNPROCESSABLE_ENTITY)
+        return HTTPException(code, {"code": exc.code, "message": str(exc)})
 
     def require_admin(consultant: dict = Depends(current_consultant)) -> dict:
         if consultant["role"] != "admin":
@@ -533,16 +610,12 @@ def create_app(
         key = body.email.strip().lower()
         if throttle.blocked(key):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts")
-        consultant = accounts.authenticate(session_factory, body.email, body.password)
+        consultant = security.verify_sign_in(session_factory, body.email, body.password)
         if consultant is None:
             throttle.failure(key)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid_credentials")
         throttle.reset(key)
-        token = accounts.issue_session_token(consultant["id"], secret_key)
-        response.set_cookie(
-            SESSION_COOKIE, token, max_age=accounts.SESSION_MAX_AGE_SECONDS,
-            httponly=True, samesite="lax", secure=secure_cookie, path="/",
-        )
+        token = _set_session(response, consultant["id"], consultant.pop("session_generation"))
         # The token is also returned so the Next.js server can set it as its own HttpOnly cookie;
         # it never reaches browser JavaScript.
         return {"consultant": consultant, "token": token,
@@ -557,22 +630,139 @@ def create_app(
     def me(consultant: dict = Depends(current_consultant)):
         return {"consultant": consultant}
 
+    # --- Phase 236: password management and recovery -----------------------------------------
+
+    @app.post("/auth/password")
+    def password_change(body: PasswordChangeIn, response: Response,
+                        me: dict = Depends(current_consultant)):
+        """My Account → Security. Revokes every session, then re-issues this browser's."""
+        if password_limit.blocked(me["id"]):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts")
+        try:
+            generation = security.change_password(
+                session_factory, me["id"], body.current_password, body.new_password,
+                body.confirm_password, now=_now())
+        except accounts.AccountError as exc:
+            if exc.code == "incorrect_current_password":
+                password_limit.failure(me["id"])
+            raise _account_error(exc, {"incorrect_current_password": 403,
+                                       "account_ineligible": 401, "conflict": 409}) from None
+        password_limit.reset(me["id"])
+        token = _set_session(response, me["id"], generation)
+        return {"result": "password_changed", "token": token,
+                "max_age": accounts.SESSION_MAX_AGE_SECONDS}
+
+    _NEUTRAL = {"result": "accepted",
+                "message": "If an active Peak account uses that email, a reset link has been sent."}
+
+    @app.post("/auth/password-reset/request", status_code=status.HTTP_202_ACCEPTED)
+    def password_reset_request(body: RecoveryRequestIn, background: BackgroundTasks):
+        """Public. Always the same answer: never reveals whether an account exists or its status.
+
+        The lookup, issuance and email run after the response is sent, so the response time does
+        not depend on whether an account exists either.
+        """
+        key = body.email.strip().lower()
+        if recovery_limit.blocked(key):
+            return _NEUTRAL
+        recovery_limit.failure(key)  # every request counts toward the per-email window
+        background.add_task(_request_reset_quietly, body.email, _now())
+        return _NEUTRAL
+
+    def _request_reset_quietly(email: str, now) -> None:
+        try:
+            security.request_password_reset(session_factory, email, delivery=delivery,
+                                            web_base_url=link_base, now=now)
+        except Exception:  # a background failure must never surface; it is not logged with data
+            pass
+
+    _LINK_STATUS = {code: status.HTTP_410_GONE for code in security.LINK_ERRORS}
+
+    def _link_call(fn, *args, **kwargs):
+        if link_limit.blocked("links"):
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too_many_attempts")
+        try:
+            return fn(*args, **kwargs, now=_now())
+        except accounts.AccountError as exc:
+            if exc.code in security.LINK_ERRORS:
+                link_limit.failure("links")
+            raise _account_error(exc, _LINK_STATUS) from None
+
+    def _link_routes(path: str, token_type: str):
+        @app.post(f"{path}/check", name=f"{token_type}_check")
+        def check(body: LinkIn):
+            _link_call(security.inspect_link, session_factory, token_type, body.token)
+            return {"result": "valid", "token_type": token_type}
+
+        @app.post(f"{path}/complete", name=f"{token_type}_complete")
+        def complete(body: LinkCompleteIn, response: Response):
+            _link_call(security.redeem_link, session_factory, token_type, body.token,
+                       body.new_password, body.confirm_password)
+            # No automatic sign-in: clear any session this browser held and send it to sign-in.
+            response.delete_cookie(SESSION_COOKIE, path="/", httponly=True, samesite="lax",
+                                   secure=secure_cookie)
+            return {"result": "completed", "next": "/login"}
+
+    _link_routes("/auth/password-reset", "password_reset")
+    _link_routes("/auth/activation", "activation")
+
     @app.get("/consultants")
     def consultants_list(_: dict = Depends(require_admin)):
-        return {"consultants": accounts.list_consultants(session_factory)}
+        return {"consultants": security.consultant_overview(session_factory, now=_now()),
+                "delivery_configured": bool(link_base) and getattr(delivery, "configured", True)}
 
     @app.post("/consultants", status_code=status.HTTP_201_CREATED)
-    def consultants_create(body: ConsultantIn, _: dict = Depends(require_admin)):
+    def consultants_create(body: ConsultantIn, me: dict = Depends(require_admin)):
+        """Invite: a ``pending_activation`` account and an emailed activation link."""
         try:
-            consultant = accounts.create_consultant(
-                session_factory, name=body.name, email=body.email, role=body.role,
-                password=body.password,
-            )
+            return security.invite_consultant(
+                session_factory, me["id"], name=body.name, email=body.email, role=body.role,
+                delivery=delivery, web_base_url=link_base, now=_now())
         except accounts.AccountError as exc:
-            code = (status.HTTP_409_CONFLICT if exc.code == "email_taken"
-                    else status.HTTP_422_UNPROCESSABLE_ENTITY)
-            raise HTTPException(code, {"code": exc.code, "message": str(exc)}) from None
-        return {"consultant": consultant}
+            raise _account_error(exc, {"email_taken": 409}) from None
+
+    _ADMIN_STATUS = {"not_found": 404, "use_activation": 409, "account_ineligible": 409,
+                     "not_pending": 409, "no_pending_link": 409, "invalid_transition": 409,
+                     "own_account": 409, "last_admin": 409, "conflict": 409,
+                     "too_many_requests": 429, "delivery_failed": 503}
+
+    def _admin_call(fn, *args, **kwargs):
+        try:
+            return fn(session_factory, *args, **kwargs, now=_now())
+        except accounts.AccountError as exc:
+            raise _account_error(exc, _ADMIN_STATUS) from None
+
+    @app.post("/consultants/{consultant_id}/password-reset")
+    def consultant_password_reset(consultant_id: str, me: dict = Depends(require_admin)):
+        """Send Password Reset: emails a one-time link. It does not change the password."""
+        issued = _admin_call(security.admin_send_password_reset, me["id"], consultant_id,
+                             delivery=delivery, web_base_url=link_base)
+        return {"result": "link_sent", "expires_at": issued["expires_at"].isoformat()}
+
+    @app.post("/consultants/{consultant_id}/invitation")
+    def consultant_invitation(consultant_id: str, me: dict = Depends(require_admin)):
+        issued = _admin_call(security.resend_invitation, me["id"], consultant_id,
+                             delivery=delivery, web_base_url=link_base)
+        return {"result": "link_sent", "expires_at": issued["expires_at"].isoformat()}
+
+    @app.post("/consultants/{consultant_id}/recovery/revoke")
+    def consultant_recovery_revoke(consultant_id: str, me: dict = Depends(require_admin)):
+        return _admin_call(security.admin_revoke_recovery, me["id"], consultant_id)
+
+    @app.post("/consultants/{consultant_id}/sessions/revoke")
+    def consultant_sessions_revoke(consultant_id: str, me: dict = Depends(require_admin)):
+        result = _admin_call(security.admin_revoke_sessions, me["id"], consultant_id)
+        return {"result": result["result"]}
+
+    @app.post("/consultants/{consultant_id}/status")
+    def consultant_status(consultant_id: str, body: AccountStatusIn,
+                          me: dict = Depends(require_admin)):
+        return _admin_call(security.admin_set_account_status, me["id"], consultant_id,
+                           body.action)
+
+    @app.get("/consultants/{consultant_id}/account-events")
+    def consultant_account_events(consultant_id: str, _: dict = Depends(require_admin)):
+        return {"events": security.account_events(session_factory, consultant_id)}
 
     # --- Phase 202: client and engagement workspace (any authenticated consultant) -----------
 

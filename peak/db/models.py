@@ -1755,6 +1755,241 @@ def _refuse_bulk_proposal_work_authorization_change(state):
                               "delete.")
 
 
+# --- Phase 236: consultant credentials, account status, recovery and sessions ----------------------
+#
+# docs/PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md is the record. Every table below is
+# insert-only: the runtime holds no UPDATE on any of them, and none on ``consultants``. Current
+# state is derived from the latest row (by ``sequence_number``, unique per consultant, so two
+# concurrent writers cannot both become current). Like ``consultants``, these are account records,
+# not governed engagement records: no governance/audit mixins. Written only by ``peak.accounts``.
+
+#: Account lifecycle. A consultant with no status row is ``active`` (every account created before
+#: Phase 236). ``pending_activation`` is an invited account that has not set its first password.
+ACCOUNT_STATUSES = ("pending_activation", "active", "suspended", "disabled")
+#: Why an account status row was written.
+ACCOUNT_STATUS_CHANGE_TYPES = ("invited", "activation_completed", "admin_suspended",
+                               "admin_disabled", "admin_reinstated")
+#: Who acted. ``self_service`` is the consultant (or an anonymous requester for a recovery
+#: request); ``operator`` is a migration-credential tool run by hand.
+ACCOUNT_ACTOR_TYPES = ("self_service", "admin", "system", "operator")
+#: How a credential was established.
+CREDENTIAL_SOURCE_TYPES = ("password_change", "password_reset", "activation", "operator_reset")
+#: What a recovery token is for. A token is valid for exactly one of these.
+RECOVERY_TOKEN_TYPES = ("password_reset", "activation")
+#: Terminal recovery outcomes. A request with no outcome row is pending (or, past ``expires_at``,
+#: expired even before an ``expired`` row is written).
+RECOVERY_OUTCOME_STATES = ("completed", "expired", "revoked", "failed")
+RECOVERY_OUTCOME_TYPES = ("redeemed", "expired", "superseded", "admin_revoked",
+                          "account_ineligible", "password_changed", "operator_reset",
+                          "not_applicable")
+SESSION_REVOCATION_TYPES = ("password_changed", "password_reset", "operator_reset",
+                            "admin_revoked", "account_suspended", "account_disabled")
+#: The audit vocabulary. Never carries a token, password, hash or recovery URL.
+ACCOUNT_EVENT_TYPES = (
+    "recovery_requested", "recovery_request_refused", "recovery_request_unmatched",
+    "token_issued", "token_revoked", "token_expired", "token_redeemed", "token_rejected",
+    "recovery_failed", "delivery_failed", "admin_recovery_initiated", "activation_invited",
+    "activation_completed", "password_changed", "password_change_refused", "sessions_revoked",
+    "account_status_changed", "operator_password_reset",
+)
+
+
+class ConsultantAccountStatusChange(Base):
+    """One account-lifecycle status for a consultant. Insert-only; the highest sequence is current."""
+
+    __tablename__ = "consultant_account_status_changes"
+    __table_args__ = (
+        UniqueConstraint("consultant_id", "sequence_number",
+                         name="uq_consultant_account_status_changes_seq"),
+        CheckConstraint(_in("account_status", ACCOUNT_STATUSES),
+                        name="ck_consultant_account_status_changes_status"),
+        CheckConstraint(_in("change_type", ACCOUNT_STATUS_CHANGE_TYPES),
+                        name="ck_consultant_account_status_changes_change"),
+        CheckConstraint(_in("actor_type", ACCOUNT_ACTOR_TYPES),
+                        name="ck_consultant_account_status_changes_actor"),
+        CheckConstraint("sequence_number >= 1", name="ck_consultant_account_status_changes_number"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: cas_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    consultant_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    account_status: Mapped[str] = mapped_column(GovernedString(24), nullable=False)
+    change_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ConsultantCredential(Base):
+    """One password a consultant established after Phase 236. Insert-only.
+
+    The highest sequence is the current credential; with none, ``consultants.password_hash`` is.
+    ``password_hash`` is an Argon2id hash. A recovery request establishes at most one credential.
+    """
+
+    __tablename__ = "consultant_credentials"
+    __table_args__ = (
+        UniqueConstraint("consultant_id", "sequence_number",
+                         name="uq_consultant_credentials_seq"),
+        UniqueConstraint("recovery_request_id", name="uq_consultant_credentials_request"),
+        CheckConstraint(_in("source_type", CREDENTIAL_SOURCE_TYPES),
+                        name="ck_consultant_credentials_source"),
+        CheckConstraint(_in("actor_type", ACCOUNT_ACTOR_TYPES),
+                        name="ck_consultant_credentials_actor"),
+        CheckConstraint("sequence_number >= 1", name="ck_consultant_credentials_number"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: ccr_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    consultant_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    password_hash: Mapped[str] = mapped_column(GovernedString(255), nullable=False)
+    source_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    recovery_request_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ConsultantRecoveryRequest(Base):
+    """One issued recovery token (password reset or activation). Insert-only.
+
+    Only the purpose-bound SHA-256 digest of the token is stored. ``sequence_number`` is shared by
+    both token types, so at most one issuance per consultant can win a race.
+    """
+
+    __tablename__ = "consultant_recovery_requests"
+    __table_args__ = (
+        UniqueConstraint("consultant_id", "sequence_number",
+                         name="uq_consultant_recovery_requests_seq"),
+        UniqueConstraint("token_digest", name="uq_consultant_recovery_requests_digest"),
+        CheckConstraint(_in("token_type", RECOVERY_TOKEN_TYPES),
+                        name="ck_consultant_recovery_requests_token_type"),
+        CheckConstraint(_in("initiator_type", ACCOUNT_ACTOR_TYPES),
+                        name="ck_consultant_recovery_requests_initiator"),
+        CheckConstraint("sequence_number >= 1", name="ck_consultant_recovery_requests_number"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: crq_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    consultant_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    token_type: Mapped[str] = mapped_column(GovernedString(16), nullable=False)
+    token_digest: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    initiator_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    initiator_consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ConsultantRecoveryOutcome(Base):
+    """The one terminal outcome of a recovery request. Insert-only.
+
+    The unique ``recovery_request_id`` is the single-use guarantee: of two concurrent redemptions
+    (or a redemption racing a revocation) exactly one can commit.
+    """
+
+    __tablename__ = "consultant_recovery_outcomes"
+    __table_args__ = (
+        UniqueConstraint("recovery_request_id", name="uq_consultant_recovery_outcomes_request"),
+        CheckConstraint(_in("outcome_state", RECOVERY_OUTCOME_STATES),
+                        name="ck_consultant_recovery_outcomes_state"),
+        CheckConstraint(_in("outcome_type", RECOVERY_OUTCOME_TYPES),
+                        name="ck_consultant_recovery_outcomes_type"),
+        CheckConstraint(_in("actor_type", ACCOUNT_ACTOR_TYPES),
+                        name="ck_consultant_recovery_outcomes_actor"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: cro_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    recovery_request_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    consultant_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    outcome_state: Mapped[str] = mapped_column(String(16), nullable=False)
+    outcome_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ConsultantSessionRevocation(Base):
+    """One revocation of every session a consultant held. Insert-only.
+
+    The highest ``sequence_number`` is the consultant's session generation. A session token carries
+    the generation it was issued under and is valid only while that is still current.
+    """
+
+    __tablename__ = "consultant_session_revocations"
+    __table_args__ = (
+        UniqueConstraint("consultant_id", "sequence_number",
+                         name="uq_consultant_session_revocations_seq"),
+        CheckConstraint(_in("revocation_type", SESSION_REVOCATION_TYPES),
+                        name="ck_consultant_session_revocations_type"),
+        CheckConstraint(_in("actor_type", ACCOUNT_ACTOR_TYPES),
+                        name="ck_consultant_session_revocations_actor"),
+        CheckConstraint("sequence_number >= 1", name="ck_consultant_session_revocations_number"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: csr_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    consultant_id: Mapped[str] = mapped_column(GovernedString(64), index=True, nullable=False)
+    sequence_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    revocation_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ConsultantAccountEvent(Base):
+    """One account-security audit event. Insert-only.
+
+    Never holds a token, password, password hash, recovery URL or submitted email. An unmatched
+    recovery request is recorded with no consultant. ``correlation_id`` groups the events of one
+    operation; ``detail_type`` is a short closed reason (never free text from a request).
+    """
+
+    __tablename__ = "consultant_account_events"
+    __table_args__ = (
+        CheckConstraint(_in("event_type", ACCOUNT_EVENT_TYPES),
+                        name="ck_consultant_account_events_type"),
+        CheckConstraint(_in("actor_type", ACCOUNT_ACTOR_TYPES),
+                        name="ck_consultant_account_events_actor"),
+        MYSQL_TABLE_ARGS,
+    )
+    # id convention: cae_<hex>
+    id: Mapped[str] = mapped_column(GovernedString(64), primary_key=True)
+    consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64), index=True)
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    detail_type: Mapped[Optional[str]] = mapped_column(String(32))
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_consultant_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    recovery_request_id: Mapped[Optional[str]] = mapped_column(GovernedString(64))
+    correlation_id: Mapped[str] = mapped_column(GovernedString(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+#: Every Phase 236 account model: insert-only.
+ACCOUNT_RECORD_MODELS = (ConsultantAccountStatusChange, ConsultantCredential,
+                         ConsultantRecoveryRequest, ConsultantRecoveryOutcome,
+                         ConsultantSessionRevocation, ConsultantAccountEvent)
+
+
+def _refuse_account_record_change(mapper, connection, target):
+    raise PermissionError(f"{target.__tablename__} rows are immutable: no update or delete.")
+
+
+for _model in ACCOUNT_RECORD_MODELS:
+    event.listen(_model, "before_update", _refuse_account_record_change)
+    event.listen(_model, "before_delete", _refuse_account_record_change)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _refuse_bulk_account_record_change(state):
+    if (state.is_update or state.is_delete) and any(
+            m.class_ in ACCOUNT_RECORD_MODELS for m in state.all_mappers):
+        raise PermissionError("account security records are immutable: no update or delete.")
+
+
 # Convenience list of all model classes (used by tooling/validation).
 ALL_MODELS = [
     Client,
@@ -1799,4 +2034,10 @@ ALL_MODELS = [
     ProposalDraft,
     ProposalAcceptance,
     ProposalWorkAuthorization,
+    ConsultantAccountStatusChange,
+    ConsultantCredential,
+    ConsultantRecoveryRequest,
+    ConsultantRecoveryOutcome,
+    ConsultantSessionRevocation,
+    ConsultantAccountEvent,
 ]

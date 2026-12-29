@@ -2,13 +2,15 @@
 
 import { useActionState } from "react";
 
-import { addConsultant, type FormState } from "@/app/actions";
+import { inviteConsultant } from "@/app/account-actions";
+import type { FormState } from "@/app/actions";
 import { FormMessage } from "@/components/form-message";
 
+/** Phase 236: an Admin invites; the consultant sets their own password from the emailed link. */
 export function AddConsultantForm() {
-  const [state, action, pending] = useActionState<FormState, FormData>(addConsultant, {});
+  const [state, action, pending] = useActionState<FormState, FormData>(inviteConsultant, {});
   return (
-    // Keyed on the success message so the fields reset after each account is created.
+    // Keyed on the success message so the fields reset after each invitation.
     <form key={state.success} action={action} className="space-y-4">
       <div>
         <label htmlFor="name" className="peak-label">Name</label>
@@ -25,20 +27,13 @@ export function AddConsultantForm() {
           <option value="admin">Admin</option>
         </select>
       </div>
-      <div>
-        <label htmlFor="password" className="peak-label">Initial password</label>
-        <input id="password" name="password" type="password" required minLength={12}
-               autoComplete="new-password" className="peak-input" />
-        <p className="mt-1 text-sm text-ink-muted">At least 12 characters. Share it privately.</p>
-      </div>
-      <div>
-        <label htmlFor="confirm" className="peak-label">Confirm password</label>
-        <input id="confirm" name="confirm" type="password" required minLength={12}
-               autoComplete="new-password" className="peak-input" />
-      </div>
+      <p className="text-sm text-ink-muted">
+        Peak emails an activation link. The new consultant chooses their own password; you never see
+        or set it. The account cannot sign in until it is activated.
+      </p>
       <FormMessage state={state} />
       <button type="submit" disabled={pending} className="peak-button w-full">
-        {pending ? "Adding…" : "Add consultant"}
+        {pending ? "Inviting…" : "Invite consultant"}
       </button>
     </form>
   );

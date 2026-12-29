@@ -10,6 +10,22 @@ export const SESSION_COOKIE = "peak_session";
 export type Role = "admin" | "consultant";
 export type Consultant = { id: string; name: string; email: string; role: Role };
 
+/** Phase 236: account lifecycle, independent of any recovery in progress. */
+export type AccountStatus = "pending_activation" | "active" | "suspended" | "disabled";
+/** Phase 236: what the Admin list shows for each account. Never a token, password or hash. */
+export type ConsultantAccount = Consultant & {
+  account_status: AccountStatus;
+  recovery: {
+    token_type: "password_reset" | "activation";
+    state: "pending" | "completed" | "expired" | "revoked" | "failed";
+    label: string;
+    initiator_type: string;
+    created_at: string;
+    expires_at: string;
+  } | null;
+  password_changed_at: string | null;
+};
+
 /** Server-only: the Python API base URL. Never exposed to browser JavaScript. */
 function apiBaseUrl(): string {
   return process.env.PEAK_API_BASE_URL ?? "http://127.0.0.1:8000";

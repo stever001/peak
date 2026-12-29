@@ -284,10 +284,14 @@ def static_checks():
     src = read("peak/workspace/proposals.py")
     versions = sorted(f for f in os.listdir(os.path.join(REPO_ROOT, "alembic", "versions"))
                       if f.endswith(".py"))
-    check("no new migration: 029 is still the latest (Phases 233 and 234 later added 030, 031)",
+    check("no new migration: 029 is still the latest (Phases 233, 234 and 236 later added 030, "
+          "031, 032)",
           [v for v in versions if v[:3] > "029"] in ([], ["030_proposal_acceptances.py"],
                                                      ["030_proposal_acceptances.py",
-                                                      "031_proposal_work_authorizations.py"]))
+                                                      "031_proposal_work_authorizations.py"],
+                                                     ["030_proposal_acceptances.py",
+                                                      "031_proposal_work_authorizations.py",
+                                                      "032_consultant_credential_recovery.py"]))
     from peak.db import models as m
 
     check("no new table or column: proposal_drafts keeps its Phase 230 columns",

@@ -382,10 +382,14 @@ def static_checks(ctx):
                   getattr(r, "path", "")}) == ["/proposals/{proposal_id}/packages"])
     versions = sorted(f for f in os.listdir(os.path.join(REPO_ROOT, "alembic", "versions"))
                       if f.endswith(".py"))
-    check("no migration in Phase 232: 029 is the latest before Phase 233's 030 and 234's 031",
+    check("no migration in Phase 232: 029 is the latest before Phase 233's 030, 234's 031 and "
+          "236's 032",
           [v for v in versions if v[:3] > "029"] in ([], ["030_proposal_acceptances.py"],
                                                      ["030_proposal_acceptances.py",
-                                                      "031_proposal_work_authorizations.py"]))
+                                                      "031_proposal_work_authorizations.py"],
+                                                     ["030_proposal_acceptances.py",
+                                                      "031_proposal_work_authorizations.py",
+                                                      "032_consultant_credential_recovery.py"]))
     doc = read("peak/reports/proposal_document.py")
     check("the proposal renderer composes nothing: no database, model or float",
           not re.search(r"^\s*(?:from|import)\s+peak\.db|anthropic|openai|\bfloat\(", doc, re.M)

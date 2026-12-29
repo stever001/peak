@@ -119,17 +119,25 @@ def api_checks(session_factory):
 
     print("\n[3] Admin administers consultants")
     check("Admin GET /consultants -> 200", admin.get("/consultants").status_code == 200)
-    created = admin.post("/consultants", json=CONS)
-    check("Admin POST /consultants -> 201 with role consultant",
-          created.status_code == 201 and created.json()["consultant"]["role"] == "consultant")
-    dup = admin.post("/consultants", json={**CONS, "email": "CASEY@example.com"})
+    # Phase 236: an Admin invites (no password); the account is pending until activated. Casey,
+    # who signs in below, is created through the operator/bootstrap path instead.
+    invite = {"name": "Ivy Invited", "email": "ivy@example.com", "role": "consultant"}
+    created = admin.post("/consultants", json=invite)
+    check("Admin POST /consultants (invite) -> 201 with role consultant, pending activation",
+          created.status_code == 201 and created.json()["consultant"]["role"] == "consultant"
+          and created.json()["consultant"]["account_status"] == "pending_activation")
+    accounts.create_consultant(session_factory, **CONS)
+    dup = admin.post("/consultants", json={**invite, "email": "CASEY@example.com"})
     check("duplicate email (case variant) -> 409", dup.status_code == 409)
-    short = admin.post("/consultants", json={**CONS, "email": "short@example.com", "password": "short"})
-    check("too-short password -> 422", short.status_code == 422)
+    with_pw = admin.post("/consultants", json={**invite, "email": "pw@example.com",
+                                               "password": "admin-chosen-password"})
+    check("an Admin-chosen password is refused (Phase 236) -> 422", with_pw.status_code == 422)
     listed = [c["email"] for c in admin.get("/consultants").json()["consultants"]]
-    check("list shows both accounts", listed == ["casey@example.com", "steve@example.com"])
+    check("list shows all three accounts",
+          listed == ["casey@example.com", "ivy@example.com", "steve@example.com"])
     check("responses never include a password hash",
-          "password" not in str(admin.get("/consultants").json()))
+          "password_hash" not in str(admin.get("/consultants").json())
+          and "$argon2" not in str(admin.get("/consultants").json()))
 
     print("\n[4] Consultant cannot administer consultants")
     cons = client()

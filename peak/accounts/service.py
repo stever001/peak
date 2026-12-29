@@ -12,7 +12,6 @@ import secrets
 from typing import Optional
 
 from argon2 import PasswordHasher
-from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 
 ROLES = ("admin", "consultant")
 MIN_PASSWORD_LENGTH = 12
@@ -100,25 +99,18 @@ def create_consultant(session_factory, *, name: str, email: str, role: str, pass
 
 
 def authenticate(session_factory, email: str, password: str) -> Optional[dict]:
-    """Return the consultant for a correct email/password pair, else ``None``."""
-    from sqlalchemy import select
+    """Return the consultant for a correct email/password pair on an active account, else ``None``.
 
-    from peak.db.models import Consultant
+    Since Phase 236 the password is checked against the consultant's current credential (the
+    latest ``consultant_credentials`` row, else ``consultants.password_hash``) and the account
+    must be ``active``. See ``peak.accounts.security.verify_sign_in``.
+    """
+    from .security import verify_sign_in
 
-    try:
-        email = normalize_email(email)
-    except AccountError:
-        return None
-    if not isinstance(password, str) or len(password) > MAX_PASSWORD_LENGTH:
-        return None
-
-    with session_factory() as session:
-        row = session.scalar(select(Consultant).where(Consultant.email == email))
-        try:
-            _hasher.verify(row.password_hash if row is not None else _DUMMY_HASH, password)
-        except (VerifyMismatchError, VerificationError, InvalidHashError):
-            return None
-        return _public(row) if row is not None else None
+    result = verify_sign_in(session_factory, email, password)
+    if result is not None:
+        result.pop("session_generation", None)
+    return result
 
 
 def get_consultant(session_factory, consultant_id: str) -> Optional[dict]:

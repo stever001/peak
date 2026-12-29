@@ -61,12 +61,23 @@ EXPECTED_TABLES = [
     "proposal_acceptances",
     # Phase 234
     "proposal_work_authorizations",
+    # Phase 236
+    "consultant_account_status_changes",
+    "consultant_credentials",
+    "consultant_recovery_requests",
+    "consultant_recovery_outcomes",
+    "consultant_session_revocations",
+    "consultant_account_events",
 ]
 
 # Tables that are deliberately NOT governed engagement records and so carry no governance/audit
 # mixin columns. Phase 201: consultant accounts (login identity + role only; no client relation).
 # Phase 204: the discovery question pool (application configuration, not client data).
-NON_GOVERNED_TABLES = {"consultants", "discovery_questions"}
+# Phase 236: consultant account security records (status, credentials, recovery, sessions, audit).
+NON_GOVERNED_TABLES = {"consultants", "discovery_questions",
+                       "consultant_account_status_changes", "consultant_credentials",
+                       "consultant_recovery_requests", "consultant_recovery_outcomes",
+                       "consultant_session_revocations", "consultant_account_events"}
 
 # Phase 9 schemas are the source of truth for governance enum values.
 ENUM_SOURCES = {

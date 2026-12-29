@@ -199,6 +199,15 @@ EXACT_CLASS = {
     "acceptance_method": GOVERNED_ENUM,
     "accepted_by_name": ORDINARY_TEXT,
     "accepted_by_capacity": ORDINARY_TEXT,
+    # Phase 236 consultant account security. ``account_status`` decides whether a consultant may
+    # sign in or recover an account, so, like ``role``, it is a governed scope: a case-insensitive
+    # match would change authentication. The other closed vocabularies (``*_type``,
+    # ``outcome_state``) classify as enums by pattern; ``token_digest`` and ``password_hash`` are
+    # secrets by pattern, and the ``*_id`` references identifiers.
+    "account_status": GOVERNED_SCOPE,
+    # The purpose a recovery token authorizes (password_reset / activation): a scope, not a secret
+    # (the ``token`` pattern would otherwise class it as one). Pinned either way.
+    "token_type": GOVERNED_SCOPE,
 }
 
 #: Suffix/substring patterns, applied in order when no exact name matches.

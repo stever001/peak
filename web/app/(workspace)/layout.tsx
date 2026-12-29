@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import { logout } from "@/app/actions";
 import { PeakMark } from "@/components/peak-mark";
 import { RoleBadge } from "@/components/role-badge";
@@ -23,7 +25,10 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
         <SidebarNav isAdmin={isAdmin} />
         <div className="mt-auto border-t border-on-brand/20 px-2 pt-4">
           <p className="truncate font-medium">{me.name}</p>
-          <div className="mt-1 mb-3"><RoleBadge role={me.role} /></div>
+          <div className="mt-1 mb-2"><RoleBadge role={me.role} /></div>
+          <Link href="/account" className="mb-3 flex min-h-touch items-center text-sm font-medium text-on-brand/85 underline hover:text-on-brand">
+            My Account
+          </Link>
           <SignOutForm action={logout}
                        className="min-h-touch w-full rounded-peak border border-on-brand/40 px-4 text-base font-medium hover:bg-brand-strong" />
         </div>
@@ -34,7 +39,9 @@ export default async function WorkspaceLayout({ children }: LayoutProps<"/">) {
       <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 bg-brand px-4 text-on-brand md:hidden">
         <div className="flex min-w-0 items-center gap-3">
           <PeakMark inverted />
-          <p className="truncate font-medium">{me.name}</p>
+          <Link href="/account" className="truncate font-medium underline" aria-label={`My Account (${me.name})`}>
+            {me.name}
+          </Link>
         </div>
         <SignOutForm action={logout} className="min-h-touch rounded-peak px-3 text-base font-medium hover:bg-brand-strong" />
       </header>

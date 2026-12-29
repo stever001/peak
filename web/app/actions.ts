@@ -2,7 +2,6 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { revalidatePath } from "next/cache";
 
 import { apiFetch, SESSION_COOKIE, secureCookies } from "@/lib/api";
 
@@ -47,31 +46,4 @@ export async function logout(): Promise<void> {
   redirect("/login");
 }
 
-export async function addConsultant(_prev: FormState, formData: FormData): Promise<FormState> {
-  const name = String(formData.get("name") ?? "").trim();
-  const email = String(formData.get("email") ?? "").trim();
-  const role = String(formData.get("role") ?? "consultant");
-  const password = String(formData.get("password") ?? "");
-  if (password !== String(formData.get("confirm") ?? "")) {
-    return { error: "Passwords do not match." };
-  }
-
-  // The Python API enforces the Admin role; this action adds no authorization of its own.
-  const res = await apiFetch("/consultants", {
-    method: "POST",
-    body: JSON.stringify({ name, email, role, password }),
-  });
-  if (res.status === 401) redirect("/login");
-  if (res.status === 403) return { error: "Only an Admin can add consultants." };
-  if (!res.ok) {
-    const detail = (await res.json().catch(() => null))?.detail;
-    return {
-      error:
-        typeof detail?.message === "string"
-          ? detail.message
-          : "Check the details: name, a valid email, and a password of at least 12 characters.",
-    };
-  }
-  revalidatePath("/consultants");
-  return { success: `${name} can now sign in.` };
-}
+// Phase 236: consultants are invited (app/account-actions.ts inviteConsultant); no Admin sets a password.
