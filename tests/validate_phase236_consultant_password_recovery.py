@@ -151,6 +151,12 @@ def schema_checks(tmp):
           all(getattr(mig, n) == getattr(models, n) for n in names)
           and len(models.ACCOUNT_RECORD_MODELS) == 6
           and {mdl.__tablename__ for mdl in models.ACCOUNT_RECORD_MODELS} == set(NEW_TABLES))
+    sys.path.insert(0, os.path.join(REPO_ROOT, "tests"))
+    from _schema_history import verifier_head_at_or_after
+    with open(os.path.join(REPO_ROOT, "tools/production_mysql_collation_verify.py")) as fh:
+        verifier = fh.read()
+    check("the production verifier pin is at or after 032 (moved only after it was applied)",
+          verifier_head_at_or_after(REPO_ROOT, verifier, REVISION))
 
 
 def immutability_checks(f):
