@@ -4,7 +4,7 @@ import { apiGet, type Discovery, type Engagement, type EngagementPhaseSummary } 
 /** Phase 235: the engagement sections, in working order. Keys are used by pages outside /engagements/[id]. */
 export type EngagementSection =
   | "overview" | "contacts" | "interviews" | "observations" | "assessment" | "roadmap" | "proposals"
-  | "work-plans" | "reports";
+  | "work-plans" | "reports" | "guide";
 
 /** Where a quick action that needs no page of its own lands. */
 export function engagementPaths(id: string) {
@@ -48,6 +48,8 @@ export async function EngagementNav({ engagementId, active }: {
     { key: "work-plans", label: "Work plans", href: `${p.base}/work-plans`,
       unfinished: phases.filter((ph) => ph.status !== "completed").length },
     { key: "reports", label: "Reports", href: `${p.base}/final-report` },
+    // Phase 237: progress and the next step, read from the same records.
+    { key: "guide", label: "Guide", href: `${p.base}/guide` },
   ];
   // Quick actions go to the existing forms; the supplemental question returns to the interviews list.
   const actions = discovery.discovery_enabled && e.source_status !== "deleted" ? [

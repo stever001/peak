@@ -114,11 +114,23 @@ def _count(values: Sequence[str], noun: str) -> str:
     return f"{len(values)} {noun}" + ("" if len(values) == 1 else "s") if values else "none"
 
 
-class Presentation:
-    """How one report is presented. ``client=False`` is the unchanged internal presentation."""
+#: Phase 237 (AL55): the label on every generated file of an internal test (training) engagement:
+#: a banner above the title and the start of the footer, in the web and DOCX renditions and in the
+#: internal draft DOCX. Never on a real-client file: ``training`` defaults to false and only an
+#: engagement whose fixed classification is internal_test sets it.
+TRAINING_LABEL = "INTERNAL TEST — NOT FOR CLIENT USE"
 
-    def __init__(self, report: Optional[FinalReport] = None, client: bool = False):
+
+class Presentation:
+    """How one report is presented. ``client=False`` is the unchanged internal presentation.
+
+    ``training`` (Phase 237) adds :data:`TRAINING_LABEL`; with it false every byte is unchanged.
+    """
+
+    def __init__(self, report: Optional[FinalReport] = None, client: bool = False,
+                 training: bool = False):
         self.client = client
+        self.training = training
         self.labels: Dict[str, str] = {}
         if client and report is not None:
             for n, f in enumerate(report.evidence_findings.findings, start=1):
@@ -180,9 +192,11 @@ class Presentation:
 
     def footer(self, report: FinalReport) -> str:
         if not self.client:
-            return INTERNAL_FOOTER_TEXT
-        o = report.executive_overview
-        return " · ".join(p for p in (o.client_name, o.engagement_label) if p)
+            text = INTERNAL_FOOTER_TEXT
+        else:
+            o = report.executive_overview
+            text = " · ".join(p for p in (o.client_name, o.engagement_label) if p)
+        return " · ".join(p for p in (TRAINING_LABEL, text) if p) if self.training else text
 
     def overview_rows(self, report: FinalReport) -> List[Tuple[str, str]]:
         o = report.executive_overview
@@ -239,10 +253,12 @@ class Presentation:
 
     def docx_file_name(self, report: FinalReport, internal_name: str) -> str:
         if not self.client:
-            return internal_name
-        o = report.executive_overview
-        parts = [p for p in (_slug(o.client_name), _slug(o.engagement_label)) if p]
-        return ("-".join(parts) or "report") + ".docx"
+            name = internal_name
+        else:
+            o = report.executive_overview
+            parts = [p for p in (_slug(o.client_name), _slug(o.engagement_label)) if p]
+            name = ("-".join(parts) or "report") + ".docx"
+        return f"internal-test-{name}" if self.training else name
 
 
 def _slug(value: Optional[str]) -> str:
@@ -252,8 +268,8 @@ def _slug(value: Optional[str]) -> str:
 INTERNAL = Presentation()
 
 
-def client_presentation(report: FinalReport) -> Presentation:
-    return Presentation(report, client=True)
+def client_presentation(report: FinalReport, training: bool = False) -> Presentation:
+    return Presentation(report, client=True, training=training)
 
 
 # --------------------------------------------------------------------------- compliance

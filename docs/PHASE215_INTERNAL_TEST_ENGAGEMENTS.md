@@ -213,6 +213,11 @@ An **Internal Test** badge appears on:
 The badge is UI chrome only. It never enters a report rendition, so it cannot reach a real-client
 artifact; the harness checks the stored web rendition.
 
+> **Superseded in part by Phase 237 (AL55).** Report and proposal files rendered for an
+> `internal_test` engagement now carry the text label "INTERNAL TEST — NOT FOR CLIENT USE". The
+> badge itself is still UI only, and `real_client` files are unchanged. See
+> [`PHASE237_ENGAGEMENT_GUIDE.md`](PHASE237_ENGAGEMENT_GUIDE.md).
+
 The creation and review controls:
 - **New client (any consultant):** an Internal test client checkbox, pre-ticked when opened from
   the engagement form.

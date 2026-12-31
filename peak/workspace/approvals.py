@@ -111,16 +111,18 @@ def package_hash(artifact_version_id: str, content_hash: str, rendition_hashes: 
         sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
 
-def render_final_report_renditions(report) -> dict:
+def render_final_report_renditions(report, training: bool = False) -> dict:
     """``{type: (media_type, file_name, renderer, bytes)}`` for a (rebuilt) FinalReport.
 
     Both renditions use the **client presentation** (``peak.reports.release_presentation``): the
     same content as the internal draft, without its internal status wording or identifiers.
+    ``training`` (Phase 237, AL55) adds the training label; it is true only for an internal test
+    engagement, whose classification can never change.
     """
     from peak.reports import final_report_docx, final_report_html
     from peak.reports.release_presentation import client_presentation
 
-    pres = client_presentation(report)
+    pres = client_presentation(report, training=training)
     return {
         WEB: (final_report_html.HTML_MEDIA_TYPE, None, final_report_html.__name__,
               final_report_html.render_final_report_html(report, pres)),
@@ -499,15 +501,16 @@ def prepare_final_report_package(session_factory, engagement_id: str, report,
                                                        consultant_id)["id"]
     return _store_package(
         session_factory, artifact_id, version_id, consultant_id,
-        lambda content: render_final_report_renditions(
-            artifacts.final_report_from_content(content)))
+        lambda content, training: render_final_report_renditions(
+            artifacts.final_report_from_content(content), training))
 
 
 def _store_package(session_factory, artifact_id: str, version_id: str, consultant_id: str,
                    render, check=None) -> dict:
     """Render the version's **stored** content once and store the package with its renditions.
 
-    Shared by the Final Report and (Phase 232) proposals. ``render(content)`` returns the renditions;
+    Shared by the Final Report and (Phase 232) proposals. ``render(content, training)`` returns the
+    renditions;
     ``check(session, version)``, if given, refuses a version that may not be packaged now. If the
     latest package already holds this version with byte-identical renditions, it is returned with
     ``"created": False`` (refused if it was rejected); otherwise the new package supersedes it.
@@ -522,10 +525,13 @@ def _store_package(session_factory, artifact_id: str, version_id: str, consultan
         if engagement_id is not None:
             _lock_engagement(session, engagement_id)  # first statement, as for decisions
         version = session.get(ArtifactVersion, version_id)
-        artifacts._workspace_engagement(session, version.engagement_id)
+        engagement = artifacts._workspace_engagement(session, version.engagement_id)
         if check is not None:
             check(session, version)
-        rendered = render(json.loads(version.content_canonical))
+        # Phase 237 (AL55): an internal test engagement's files carry the training label. The
+        # classification is fixed at creation, so the same version always renders the same way.
+        training = engagement is not None and service.is_internal_test(engagement)
+        rendered = render(json.loads(version.content_canonical), training)
         hashes = {kind: _sha256(r[3]) for kind, r in rendered.items()}
         digest = package_hash(version.id, version.content_hash, hashes)
         latest = next(iter(_packages(session, artifact_id)), None)

@@ -4884,6 +4884,30 @@ Security; CLOSED in production (2026-12-30); email recovery and activation opera
   email-security hardening is **not** started. See the Phase 236 record and
   [`OPERATING_MODEL.md`](OPERATING_MODEL.md) principle 7.
 
+### Phase 237: Engagement Guide
+
+Consultant usability and training. Built and validated locally; production deployment pending
+(Render manual deploy). Baseline `c0c0300`. Record:
+[`PHASE237_ENGAGEMENT_GUIDE.md`](PHASE237_ENGAGEMENT_GUIDE.md).
+
+- [x] One content source for the guide: each stage's purpose, activities, inputs, outputs,
+  completion and next steps, plus review and approval, readiness, a checklist and training.
+- [x] An educational guide at `/guide` and a printable US Letter version at `/print/guide`, with
+  an optional point-in-time engagement snapshot that shows no ids.
+- [x] An engagement navigator derived on every read from existing records:
+  - stage statuses;
+  - outstanding and blocked steps;
+  - the next step and progress;
+  - six separate report-readiness answers;
+  - Not available where a state cannot be read.
+
+  No new table, flag, status, gate or migration.
+- [x] AL55: internal_test report and proposal files carry "INTERNAL TEST — NOT FOR CLIENT USE".
+  Real-client files are byte-identical.
+- [x] `make validate-phase237`: 56 checks. Affected harnesses pass; web lint and build are clean.
+- [ ] Render manual deploy of the API, then a read-only production check.
+- [ ] Production acceptance through a real training engagement (not claimed).
+
 **Still to do:**
 
 - Persistence model and data retention/privacy strategy (prerequisite for storing

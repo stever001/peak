@@ -134,9 +134,22 @@ def _section_heading(report: FinalReport, key: str, pres: Presentation,
 # ``pres`` decides presentation only: the internal draft (default, Phase 209) or a release
 # package's client rendition (peak.reports.release_presentation). The content is the same.
 
+def training_banner_docx() -> str:
+    """Phase 237 (AL55): the training label as a bordered, bold, red, centred paragraph. Direct
+    formatting only, so ``styles.xml``, shared with every real-client rendition, is unchanged."""
+    from .release_presentation import TRAINING_LABEL
+
+    border = '<w:{side} w:val="single" w:sz="18" w:space="4" w:color="B42318"/>'
+    borders = "".join(border.format(side=s) for s in ("top", "left", "bottom", "right"))
+    return (f'<w:p><w:pPr><w:pBdr>{borders}</w:pBdr><w:spacing w:after="240"/><w:jc w:val="center"/>'
+            f'</w:pPr><w:r><w:rPr><w:b/><w:color w:val="B42318"/><w:sz w:val="28"/></w:rPr>'
+            f'<w:t xml:space="preserve">{escape(TRAINING_LABEL)}</w:t></w:r></w:p>')
+
+
 def _title_page(report: FinalReport, pres: Presentation) -> List[str]:
     o = report.executive_overview
-    out = [_p(pres.title(report), "Title")]
+    out = [training_banner_docx()] if getattr(pres, "training", False) else []
+    out.append(_p(pres.title(report), "Title"))
     if pres.subtitle(report):
         out.append(_p(pres.subtitle(report), "Subtitle"))
     out.append(_p("North Star", "Heading3"))
@@ -424,7 +437,8 @@ def render_final_report_docx(report: FinalReport, presentation: Presentation = I
              ("word/styles.xml", _STYLES_XML),
              ("word/numbering.xml", _NUMBERING_XML),
              ("word/footer1.xml", _footer_xml(presentation.footer(report))
-                                   if presentation.client else _FOOTER_XML))
+                                   if presentation.client or getattr(presentation, "training", False)
+                                   else _FOOTER_XML))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, xml in parts:

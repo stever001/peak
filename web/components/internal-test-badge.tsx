@@ -1,6 +1,7 @@
 /**
  * Marks an internal_test engagement or client (Phase 215): testing, training and acceptance material,
- * never real-client data. Internal UI chrome only: it never appears in a report rendition.
+ * never real-client data. UI chrome only. Generated files carry their own label instead
+ * ("INTERNAL TEST — NOT FOR CLIENT USE", Phase 237, AL55).
  */
 export function InternalTestBadge({ deleted = false }: { deleted?: boolean }) {
   return (

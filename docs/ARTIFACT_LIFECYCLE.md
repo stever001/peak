@@ -15,9 +15,9 @@ package, approval or release. Everything else here is not yet built. This docume
 schemas, endpoints or migrations. The gaps between this document and the current system are tracked
 in [`IMPLEMENTATION_PLAN.md`](IMPLEMENTATION_PLAN.md) (Phase 211 reconciliation items).
 
-Rules are numbered **AL1–AL54** so later phases can cite them. AL41–AL51 (§9A, release packages)
+Rules are numbered **AL1–AL55** so later phases can cite them. AL41–AL51 (§9A, release packages)
 were added in Phase 213. AL52–AL54 (§9B, internal test engagements) were added in Phase 215, along
-with a narrow exception in AL17.
+with a narrow exception in AL17. AL55 (§9B) was added in Phase 237.
 
 ---
 
@@ -325,6 +325,16 @@ column by column. Only an Admin may delete one (AL53). These rules were added in
     already-published capsule. Published history stays auditable, and the source's retirement is
     represented explicitly by the publication-management mechanism.
   - Publication itself remains separately authorized (Contract C17).
+- **AL55 — Files from internal_test engagements are labelled as training.** Every Final Report and
+  proposal file rendered for an `internal_test` engagement carries the label **INTERNAL TEST — NOT
+  FOR CLIENT USE**. This covers the release-package web and DOCX renditions and the draft DOCX.
+  - The label appears as a banner at the top and in the footer, and the DOCX file name starts with
+    `internal-test-`.
+  - The label is decided by the engagement's existing classification when the package is
+    rendered. There is no separate training flag.
+  - `real_client` renditions are unchanged, byte for byte, and never carry the label.
+  - The label is not an internal id or marker, so the client-presentation check (AL36) still passes
+    and approval and release work exactly as before.
 
 ---
 
@@ -428,4 +438,4 @@ This document deliberately leaves the following to later, separately approved wo
 - retention periods for superseded and rejected versions. Until a retention policy says otherwise,
   versions are not deleted.
 
-Each of these must remain consistent with AL1–AL54 and the Contract.
+Each of these must remain consistent with AL1–AL55 and the Contract.

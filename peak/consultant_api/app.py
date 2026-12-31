@@ -1318,9 +1318,9 @@ def create_app(
 
     # --- Phase 208: final report foundation (read-only, derived; any authenticated consultant) --
 
-    def _final_report(engagement_id: str):
-        """(engagement, FinalReport): same read path and visibility rules as the assessment
-        route above, then the Phase 208 pure composer. Shared by the JSON and DOCX routes."""
+    def _assessed(engagement_id: str):
+        """(engagement, InternalAssessment, FinalReport): same read path and visibility rules as
+        the assessment route above, then the Phase 208 pure composer."""
         from peak.db.engagement_packet_reader import EngagementNotVisible
         from peak.reports.final_report import compose_final_report
         from peak.workflows.consultant_assessment_workflow import (
@@ -1335,7 +1335,12 @@ def create_app(
                     **workspace.service.assessment_read_options(session_factory, engagement_id))
             except (LookupError, EngagementNotVisible):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "not_found") from None
-        return engagement, compose_final_report(result.assessment, engagement)
+        return engagement, result.assessment, compose_final_report(result.assessment, engagement)
+
+    def _final_report(engagement_id: str):
+        """(engagement, FinalReport). Shared by the JSON and DOCX routes."""
+        engagement, _, report = _assessed(engagement_id)
+        return engagement, report
 
     @app.get("/engagements/{engagement_id}/final-report")
     def engagement_final_report(engagement_id: str, _: dict = Depends(current_consultant)):
@@ -1365,17 +1370,52 @@ def create_app(
         from peak.reports.final_report_docx import (
             DOCX_MEDIA_TYPE, final_report_docx_filename, render_final_report_docx,
         )
+        from peak.reports.release_presentation import INTERNAL, Presentation
 
-        _, report = _final_report(engagement_id)
+        engagement, report = _final_report(engagement_id)
+        # Phase 237 (AL55): an internal test engagement's draft carries the training label too.
+        training = engagement.get("engagement_classification") == "internal_test"
+        pres = Presentation(training=True) if training else INTERNAL
         return Response(
-            content=render_final_report_docx(report),
+            content=render_final_report_docx(report, pres),
             media_type=DOCX_MEDIA_TYPE,
             headers={
                 "Content-Disposition":
-                    f'attachment; filename="{final_report_docx_filename(report)}"',
+                    f'attachment; filename="{pres.docx_file_name(report, final_report_docx_filename(report))}"',
                 "Cache-Control": "no-store",
             },
         )
+
+    # --- Phase 237: the Engagement Guide (read-only; any authenticated consultant) -------------
+
+    @app.get("/method-guide")
+    def method_guide_get(_: dict = Depends(current_consultant)):
+        """The Peak Engagement Guide's approved content: one source for the on-screen guide, the
+        printable guide and the navigator's stage descriptions. Static; reads no record."""
+        from peak.workspace.method_guide import METHOD_GUIDE
+
+        return {"guide": METHOD_GUIDE}
+
+    @app.get("/engagements/{engagement_id}/guide")
+    def engagement_guide_get(engagement_id: str, me: dict = Depends(current_consultant)):
+        """Where this engagement stands in the method and what comes next, derived on every request
+        from the same reads the section pages use. Writes nothing and decides nothing: every act
+        it points to is still checked by its own route."""
+        import dataclasses
+
+        from peak.workspace import engagement_guide
+
+        engagement = _workspace_call(workspace.get_engagement, session_factory, engagement_id)
+        assessment = review = None
+        try:
+            _, found, report = _assessed(engagement_id)
+            assessment = dataclasses.asdict(found)
+            review = approvals.get_final_report_review(session_factory, engagement_id, report)
+        except (HTTPException, workspace.WorkspaceError):
+            pass  # the stages that need them show as unavailable; nothing is guessed
+        return {"guide": engagement_guide.build_guide(
+            session_factory, engagement, assessment, review,
+            {"id": me["id"], "role": me["role"]})}
 
     # --- Phase 213: release packages, two-stage approval and release (internal) ----------------
 

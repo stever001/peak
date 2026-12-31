@@ -148,18 +148,24 @@ def client_blocks(content: dict) -> List[Block]:
     return out
 
 
-def _footer(content: dict) -> str:
+def _footer(content: dict, training: bool = False) -> str:
     org = (content.get("client") or {}).get("organization_label")
-    return " · ".join(p for p in (content["title"], org) if p)
+    text = " · ".join(p for p in (content["title"], org) if p)
+    if training:  # Phase 237 (AL55)
+        from .release_presentation import TRAINING_LABEL
+
+        return f"{TRAINING_LABEL} · {text}"
+    return text
 
 
 # --------------------------------------------------------------------------- web
 
 
-def render_html(content: dict) -> bytes:
-    """One static HTML document (UTF-8). No script, no external resource."""
+def render_html(content: dict, training: bool = False) -> bytes:
+    """One static HTML document (UTF-8). No script, no external resource. ``training`` (Phase 237)
+    adds the training banner and footer label; with it false every byte is unchanged."""
     e, p = _html._e, _html._p
-    body: List[str] = []
+    body: List[str] = [_html.training_banner_html()] if training else []
     for kind, value in client_blocks(content):
         if kind == "title":
             body.append(f"<h1>{e(value)}</h1>")
@@ -182,7 +188,8 @@ def render_html(content: dict) -> bytes:
     page = ('<!doctype html><html lang="en"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width, initial-scale=1">'
             f"<title>{e(content['title'])}</title><style>{_html._STYLE}</style></head>"
-            f"<body><main>{''.join(body)}<footer>{e(_footer(content))}</footer></main></body></html>")
+            f"<body><main>{''.join(body)}<footer>{e(_footer(content, training))}</footer></main>"
+            "</body></html>")
     return page.encode("utf-8")
 
 
@@ -192,9 +199,9 @@ _DOCX_STYLE = {"title": "Title", "subtitle": "Subtitle", "h1": "Heading1", "h2":
                "h3": "Heading3", "p": None, "notice": "Notice"}
 
 
-def render_docx(content: dict) -> bytes:
+def render_docx(content: dict, training: bool = False) -> bytes:
     """An editable Word document with the same blocks as :func:`render_html`. Deterministic."""
-    body: List[str] = []
+    body: List[str] = [_docx.training_banner_docx()] if training else []
     for kind, value in client_blocks(content):
         if kind == "bullets":
             body += _docx._bullets(value)
@@ -215,7 +222,7 @@ def render_docx(content: dict) -> bytes:
              ("word/document.xml", document),
              ("word/styles.xml", _docx._STYLES_XML),
              ("word/numbering.xml", _docx._NUMBERING_XML),
-             ("word/footer1.xml", _docx._footer_xml(_footer(content))))
+             ("word/footer1.xml", _docx._footer_xml(_footer(content, training))))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
         for name, xml in parts:
@@ -235,10 +242,14 @@ def docx_file_name(content: dict) -> str:
     return "-".join(["proposal", *parts]) + ".docx"
 
 
-def renditions(content: dict) -> dict:
-    """``{type: (media_type, file_name, renderer, bytes)}``, as Phase 213 stores them."""
-    return {"web": (HTML_MEDIA_TYPE, None, __name__, render_html(content)),
-            "docx": (DOCX_MEDIA_TYPE, docx_file_name(content), __name__, render_docx(content))}
+def renditions(content: dict, training: bool = False) -> dict:
+    """``{type: (media_type, file_name, renderer, bytes)}``, as Phase 213 stores them.
+
+    ``training`` (Phase 237, AL55) is true only for an internal test engagement's proposal."""
+    name = docx_file_name(content)
+    return {"web": (HTML_MEDIA_TYPE, None, __name__, render_html(content, training)),
+            "docx": (DOCX_MEDIA_TYPE, f"internal-test-{name}" if training else name, __name__,
+                     render_docx(content, training))}
 
 
 def internal_marker_problems(rendered: Dict[str, bytes]) -> List[str]:

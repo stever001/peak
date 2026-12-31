@@ -1324,3 +1324,90 @@ export type ProposalList = {
   proposals: ProposalSummary[];
   eligible_roadmap_items: ProposalEligibleItem[];
 };
+
+// --- Phase 237: the Engagement Guide (read-only) ----------------------------------------------
+
+/** One stage of the Peak Method as the guide describes it: the single approved wording. */
+export type MethodStage = {
+  key: string;
+  name: string;
+  group: "assessment" | "follow_on";
+  purpose: string;
+  activities: string[];
+  inputs: string[];
+  outputs: string[];
+  completion: string;
+  next_steps: string;
+};
+
+export type MethodGuide = {
+  title: string;
+  version: string;
+  introduction: string[];
+  lifecycle: string[];
+  stages: MethodStage[];
+  review_and_approval: string[];
+  report_readiness: { name: string; text: string }[];
+  checklist: string[];
+  training: {
+    purpose: string;
+    setup: string[];
+    intake: string[];
+    resuming: string[];
+    toward_reports: string[];
+    rules: string[];
+  };
+};
+
+export type GuideStatus = "not_started" | "in_progress" | "complete" | "blocked" | "unavailable";
+
+export type GuideAction = {
+  label: string;
+  href: string | null;
+  optional: boolean;
+  waiting: boolean;
+};
+
+export type GuideStage = {
+  key: string;
+  name: string;
+  group: "assessment" | "follow_on";
+  status: GuideStatus;
+  waiting_on_approval: boolean;
+  requirements: string[];
+  done: string[];
+  missing: string[];
+  next: GuideAction | null;
+  link: string;
+  explanation: string;
+  readiness?: {
+    work: { open_items: string[]; note: string };
+    assessment: { evidence_findings: number; observations: number; eligible_findings: number;
+                  recommendations: number; summary: string };
+    generation: { eligible: boolean; reason: string | null };
+    approval: { ready: boolean; package_number: number | null; draft_matches_package: boolean };
+    authorization: { granted: boolean; lead_approved: boolean; final_approver: PersonRef | null;
+                     final_approved: boolean };
+    release: { released: boolean; package_number: number | null; current_matches_release: boolean };
+  };
+};
+
+export type EngagementGuide = {
+  engagement: { id: string; name: string | null; client: string | null; training: boolean;
+                deleted: boolean };
+  training: boolean;
+  training_label: string | null;
+  accepts_work: boolean;
+  lead: PersonRef | null;
+  viewer_is_lead: boolean;
+  current_stage: { key: string; name: string } | null;
+  next_step: (GuideAction & { stage: string; stage_name: string }) | null;
+  progress: {
+    assessment: { complete: number; total: number };
+    follow_on: { complete: number; total: number };
+    note: string;
+  };
+  counts: Record<GuideStatus, number>;
+  stages: GuideStage[];
+  guide_version: string;
+};

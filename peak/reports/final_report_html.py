@@ -107,11 +107,22 @@ def _section_heading(report: FinalReport, key: str, pres: Presentation,
     return out
 
 
+def training_banner_html() -> str:
+    """Phase 237 (AL55): the training label as a banner. Inline style, so the shared stylesheet,
+    and with it every real-client rendition, stays byte-identical."""
+    from .release_presentation import TRAINING_LABEL
+
+    return ('<p role="note" style="border:3px solid #b42318;color:#b42318;font-weight:700;'
+            'text-align:center;letter-spacing:.04em;padding:.6rem;margin:0 0 1.25rem">'
+            f"{_e(TRAINING_LABEL)}</p>")
+
+
 # --- Sections (same content and order as the Phase 208 Markdown and Phase 209 DOCX) -------------
 
 def _title(report: FinalReport, pres: Presentation) -> List[str]:
     o = report.executive_overview
-    out = [f"<h1>{_e(pres.title(report))}</h1>"]
+    out = [training_banner_html()] if getattr(pres, "training", False) else []
+    out.append(f"<h1>{_e(pres.title(report))}</h1>")
     if pres.subtitle(report):
         out.append(_p(pres.subtitle(report), "subtitle"))
     out.append("<h3>North Star</h3>")
