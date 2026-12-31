@@ -75,7 +75,8 @@ export default async function PrintGuidePage(props: PageProps<"/print/guide">) {
             <dt className="font-semibold">Engagement</dt><dd>{g.engagement.name ?? "Untitled engagement"}</dd>
             <dt className="font-semibold">Type</dt><dd>{g.training ? "Internal Test (training)" : "Client engagement"}</dd>
             <dt className="font-semibold">Current stage</dt><dd>{g.current_stage?.name ?? "All stages to the Final Report are complete"}</dd>
-            <dt className="font-semibold">Next step</dt><dd>{g.next_step ? `${g.next_step.label} (${g.next_step.stage_name})` : "None recorded"}</dd>
+            {g.report_complete && <><dt className="font-semibold">Final Report</dt><dd>Released; the Final Report workflow is complete</dd></>}
+            <dt className="font-semibold">Next step</dt><dd>{g.next_step ? `${g.next_step.label}${g.next_step.optional ? " (optional)" : ""} (${g.next_step.stage_name})` : "None recorded"}</dd>
           </dl>
           <div className="mb-4"><GuideProgress g={g} /></div>
           {g.stages.map((s) => <GuideStageCard key={s.key} stage={s} print />)}

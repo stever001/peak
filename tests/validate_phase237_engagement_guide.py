@@ -222,6 +222,13 @@ def app_checks(tmp):
           sd["lead_review"]["waiting_on_approval"] and sd["lead_review"]["next"]["waiting"])
     check("no eligible finding yet: recommendations not started",
           s["recommendations"]["status"] == "not_started")
+    from peak.workspace.engagement_guide import _sentences
+    w = s["final_report"]["readiness"]["work"]
+    check("work completion reads as sentences: no stray '.;', each item ends with one full stop",
+          len(w["open_items"]) == 2 and ";" not in w["summary"] and ".." not in w["summary"]
+          and w["summary"] == _sentences(w["open_items"]) and w["summary"].endswith(".")
+          and _sentences(["No interview yet.", "1 observation not yet reviewed"])
+          == "No interview yet. 1 observation not yet reviewed.")
     st = cam.get(f"/observations/{oid}/lead-review").json()["lead_review"]
     assert cam.post(f"/observations/{oid}/lead-review", json={
         "decision": "approve_internal", "reliability": "medium",
@@ -249,6 +256,9 @@ def app_checks(tmp):
           and not r["authorization"]["granted"]
           and s["final_report"]["next"]["href"] == f"{base}/final-report"
           and "Lead approval" in s["final_report"]["next"]["label"])
+    check("prepared: the approval answer says the package awaits the Lead approval",
+          r["approval"]["status"] == "pending"
+          and r["approval"]["summary"] == "Package 1 is awaiting the Lead approval.")
     sd = stages(guide(dan))
     check("to anyone else the Lead approval reads as pending approval",
           sd["final_report"]["waiting_on_approval"])
@@ -267,6 +277,10 @@ def app_checks(tmp):
     check("both approvals: authorized, not yet released; next is the release",
           r["authorization"]["granted"] and not r["release"]["released"]
           and s["final_report"]["next"]["label"] == "Release the report")
+    check("both approvals: the approval answer states the recorded approvals, not 'can be reviewed'",
+          r["approval"]["status"] == "recorded"
+          and r["approval"]["summary"].startswith("Both approvals are recorded for package 1")
+          and "can be reviewed" not in r["approval"]["summary"] and not guide()["report_complete"])
     assert cam.post(f"/release-packages/{pkg['id']}/release",
                     json={"package_hash": pkg["package_hash"]}).status_code == 200
     g = guide()
@@ -275,8 +289,17 @@ def app_checks(tmp):
           s["final_report"]["status"] == "complete"
           and s["final_report"]["readiness"]["release"]["current_matches_release"]
           and g["progress"]["assessment"]["complete"] == 7 and g["current_stage"] is None)
+    n = g["next_step"]
+    check("released: the report workflow is complete; the next step is optional follow-on work, "
+          "labelled optional, never an earlier intake step",
+          g["report_complete"] and n is not None and n["optional"]
+          and n["stage"] in ("roadmap", "work_plans", "proposals")
+          and n["stage"] not in ("setup", "north_star", "interviews"))
     cam.post(f"{base}/observations", json={"observation_text": "Dock doors are unlabelled."})
-    s = stages(guide())
+    g = guide()
+    check("after a later change the report is no longer complete",
+          not g["report_complete"] and g["progress"]["assessment"]["complete"] < 7)
+    s = stages(g)
     check("a later change to the draft: a new package is needed, with its own approvals",
           s["final_report"]["status"] == "in_progress"
           and s["final_report"]["next"]["label"] == "Prepare a new release package"

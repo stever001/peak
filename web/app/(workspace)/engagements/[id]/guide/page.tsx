@@ -52,13 +52,22 @@ export default async function EngagementGuidePage(props: PageProps<"/engagements
         <h2 id="where" className="text-xl font-semibold text-brand">Where this engagement stands</h2>
         <GuideProgress g={g} />
         {g.current_stage && <p><strong>Current stage:</strong> {g.current_stage.name}</p>}
+        {g.report_complete && (
+          <p role="status">
+            <span aria-hidden="true">✓ </span><strong>The Final Report workflow is complete:</strong> the report is
+            released. Everything after this is optional.{" "}
+            <Link href={`/engagements/${g.engagement.id}/final-report`} className="font-medium text-brand underline">Open the released report</Link>
+          </p>
+        )}
         {!g.accepts_work && <p>This engagement was deleted. Its history can be read; it accepts no new work.</p>}
         {g.next_step && (
           <div className="rounded-peak border-l-4 border-brand bg-canvas p-4">
-            <p className="text-sm font-semibold uppercase tracking-wide text-ink-muted">Recommended next step · {g.next_step.stage_name}</p>
+            <p className="text-sm font-semibold uppercase tracking-wide text-ink-muted">
+              {g.next_step.optional ? "Optional next step" : "Recommended next step"} · {g.next_step.stage_name}
+            </p>
             {g.next_step.href ? (
               <Link href={g.next_step.href} className="mt-2 inline-flex min-h-touch items-center text-lg font-semibold text-brand underline">
-                {g.next_step.label}{g.next_step.waiting ? ": view" : ""}
+                {g.next_step.label}{g.next_step.optional ? " (optional)" : ""}{g.next_step.waiting ? ": view" : ""}
               </Link>
             ) : <p className="mt-2 text-lg font-semibold">{g.next_step.label}</p>}
           </div>

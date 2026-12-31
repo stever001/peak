@@ -67,6 +67,7 @@ export default async function EngagementPage(props: PageProps<"/engagements/[id]
             <p className="text-sm text-ink-muted">
               {guide.progress.assessment.complete} of {guide.progress.assessment.total} stages to the Final Report complete
               {guide.current_stage ? ` · current stage: ${guide.current_stage.name}` : ""}
+              {guide.report_complete ? " · Final Report released" : ""}
             </p>
             {guide.next_step && (
               <p className="mt-1"><strong>Next:</strong> {guide.next_step.label}{guide.next_step.optional ? " (optional)" : ""}</p>

@@ -187,6 +187,12 @@ function YesNo({ ok, yes, no }: { ok: boolean; yes: string; no: string }) {
   return <span><span aria-hidden="true">{ok ? "✓ " : "✕ "}</span>{ok ? yes : no}</span>;
 }
 
+const APPROVAL_SYMBOL: Record<string, string> = { recorded: "✓ ", pending: "⧗ ", rejected: "✕ ", blocked: "✕ " };
+
+function ApprovalSummary({ status, summary }: { status?: string; summary: string }) {
+  return <span><span aria-hidden="true">{APPROVAL_SYMBOL[status ?? ""] ?? ""}</span>{summary}</span>;
+}
+
 /** The six readiness questions, each answered only from the existing records and package chain. */
 export function ReportReadiness({ r }: { r: NonNullable<GuideStage["readiness"]> }) {
   const a = r.authorization;
@@ -195,13 +201,14 @@ export function ReportReadiness({ r }: { r: NonNullable<GuideStage["readiness"]>
       <h4 className="mb-2 font-semibold">Report readiness</h4>
       <ol className="list-decimal space-y-2 pl-5">
         <li><strong>Work completion:</strong>{" "}
-          {r.work.open_items.length ? r.work.open_items.join("; ") : "No open work in interviews, reviews or recommendations."}
+          {r.work.summary ?? (r.work.open_items.length ? r.work.open_items.join(" ") : "No open work in interviews, reviews or recommendations.")}
           <span className="block text-sm text-ink-muted">{r.work.note}</span></li>
         <li><strong>Assessment readiness:</strong> {r.assessment.summary}</li>
         <li><strong>Report preparation:</strong>{" "}
           <YesNo ok={r.generation.eligible} yes="A release package can be prepared now." no={r.generation.reason ?? "Not available."} /></li>
         <li><strong>Approval:</strong>{" "}
-          {r.approval.package_number === null ? "No package to approve yet."
+          {r.approval.summary ? <ApprovalSummary status={r.approval.status} summary={r.approval.summary} />
+            : r.approval.package_number === null ? "No package to approve yet."
             : <YesNo ok={r.approval.ready} yes={`Package ${r.approval.package_number} can be reviewed.`}
                      no={`Package ${r.approval.package_number} cannot be approved now.`} />}
           {r.approval.package_number !== null && !r.approval.draft_matches_package && (

@@ -1381,11 +1381,15 @@ export type GuideStage = {
   link: string;
   explanation: string;
   readiness?: {
-    work: { open_items: string[]; note: string };
+    work: { open_items: string[]; note: string; summary?: string };
     assessment: { evidence_findings: number; observations: number; eligible_findings: number;
                   recommendations: number; summary: string };
     generation: { eligible: boolean; reason: string | null };
-    approval: { ready: boolean; package_number: number | null; draft_matches_package: boolean };
+    approval: {
+      ready: boolean; package_number: number | null; draft_matches_package: boolean;
+      /** Words for the recorded approvals of the latest package (post-Phase 237 correction). */
+      status?: "none" | "pending" | "recorded" | "rejected" | "blocked"; summary?: string;
+    };
     authorization: { granted: boolean; lead_approved: boolean; final_approver: PersonRef | null;
                      final_approved: boolean };
     release: { released: boolean; package_number: number | null; current_matches_release: boolean };
@@ -1402,6 +1406,8 @@ export type EngagementGuide = {
   viewer_is_lead: boolean;
   current_stage: { key: string; name: string } | null;
   next_step: (GuideAction & { stage: string; stage_name: string }) | null;
+  /** The Final Report is released and the draft still matches it. */
+  report_complete?: boolean;
   progress: {
     assessment: { complete: number; total: number };
     follow_on: { complete: number; total: number };

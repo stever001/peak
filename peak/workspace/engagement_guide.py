@@ -85,6 +85,36 @@ def _person(p: Optional[dict]) -> str:
     return (p or {}).get("name") or "a consultant"
 
 
+def _sentences(items: List[str]) -> str:
+    """Join messages as sentences: each ends with one full stop, separated by a space."""
+    return " ".join(i.strip().rstrip(".;") + "." for i in items if i and i.strip())
+
+
+def _approval_summary(pkg: Optional[dict], steps: Optional[dict]) -> dict:
+    """Restate the recorded approvals of the latest package in words. Reads the chain only."""
+    if pkg is None:
+        return {"status": "none", "summary": "No package to approve yet."}
+    n = pkg["package_number"]
+    state = pkg["state"]
+    lead_d, final_d = pkg.get("lead_decision") or {}, pkg.get("final_decision") or {}
+    if steps and steps["status"] == BLOCKED:
+        return {"status": "blocked", "summary": f"Package {n} cannot be approved now."}
+    if state in ("final_approved", "released"):
+        return {"status": "recorded",
+                "summary": f"Both approvals are recorded for package {n}: the Lead approval by "
+                           f"{_person(lead_d.get('by'))} and the final approval by "
+                           f"{_person(final_d.get('by'))}."}
+    if state == "lead_approved":
+        return {"status": "pending",
+                "summary": f"The Lead approval is recorded for package {n}, by "
+                           f"{_person(lead_d.get('by'))}. The final approval is outstanding."}
+    if state == "prepared":
+        return {"status": "pending", "summary": f"Package {n} is awaiting the Lead approval."}
+    if state == "rejected":
+        return {"status": "rejected", "summary": f"Package {n} was rejected."}
+    return {"status": "pending", "summary": f"Package {n} cannot be approved now."}
+
+
 # --------------------------------------------------------------------------- package chain
 
 
@@ -344,6 +374,8 @@ def _final_report(eng: dict, discovery: dict, review: dict, assessment: dict, ba
                            if s["key"] in ("interviews", "lead_review", "recommendations")
                            and s["status"] != COMPLETE],
             "note": "Guidance only: Peak does not require a minimum of work before a report."}
+    work["summary"] = (_sentences(work["open_items"])
+                       or "No open work in interviews, reviews or recommendations.")
     # 2. Evidence and assessment readiness: what the report would hold now.
     assessment_ready = {
         "evidence_findings": evidence_findings, "observations": observation_findings,
@@ -364,7 +396,7 @@ def _final_report(eng: dict, discovery: dict, review: dict, assessment: dict, ba
     # 4. Approval requirements, 5. authorization to release, 6. actual release.
     approval = {"ready": bool(steps and steps["approval_ready"]),
                 "package_number": latest["package_number"] if latest else None,
-                "draft_matches_package": matches}
+                "draft_matches_package": matches, **_approval_summary(latest, steps)}
     authorization = {
         "granted": bool(steps and steps["authorized"]),
         "lead_approved": bool(latest and (latest.get("lead_decision") or {}).get("decision")
@@ -562,10 +594,18 @@ def compute_guide(*, engagement: dict, discovery: Optional[dict], assessment: Op
     def first(pred):
         return next((s for s in stages if s["next"] and pred(s["next"])), None)
 
+    final = next(s for s in stages if s["key"] == "final_report")
+    report_complete = final["status"] == COMPLETE  # released, and the draft still matches
     nxt = None
     if not deleted:
         pick = (first(lambda n: not n["optional"] and not n["waiting"] and n["href"])
-                or first(lambda n: not n["optional"]) or first(lambda n: True))
+                or first(lambda n: not n["optional"]))
+        if pick is None:
+            # Only optional steps remain. Once the report is released, offer optional follow-on
+            # work, never an earlier optional intake step.
+            pick = next((s for s in stages if s["group"] == "follow_on" and s["next"]), None)
+            if pick is None and not report_complete:
+                pick = first(lambda n: True)
         if pick:
             nxt = {**pick["next"], "stage": pick["key"], "stage_name": pick["name"]}
     current = next((s for s in stages if s["group"] == "assessment"
@@ -589,6 +629,7 @@ def compute_guide(*, engagement: dict, discovery: Optional[dict], assessment: Op
         and engagement["assigned_consultant"].get("id") == viewer.get("id"),
         "current_stage": ({"key": current["key"], "name": current["name"]} if current else None),
         "next_step": nxt,
+        "report_complete": report_complete,
         "progress": {"assessment": progress("assessment"), "follow_on": progress("follow_on"),
                      "note": PROGRESS_NOTE},
         "counts": {s: sum(1 for st in stages if st["status"] == s) for s in STATUSES},

@@ -240,3 +240,39 @@ them (AL53).
    the optional follow-on work.
 4. The printed progress bar needs the browser's "Background graphics" option. The text
    equivalent above it always prints.
+
+## Post-closure usability corrections (2026-12-31)
+
+These correct issues 1–3 above. This is not a new phase, and Phase 237 stays closed. Issue 4 is
+unchanged.
+
+1. **Punctuation.** The work-completion text is now composed once in the calculation by
+   `_sentences`: each item ends with one full stop, and items are separated by a space. The web
+   page previously joined items with "; ", which produced "No interview yet.;". The open items
+   themselves are unchanged.
+2. **Approval wording.** The Approval answer now restates the latest package's recorded
+   approvals, with a symbol and words:
+   - "Package N is awaiting the Lead approval."
+   - "The Lead approval is recorded …; the final approval is outstanding."
+   - "Both approvals are recorded for package N: the Lead approval by … and the final approval
+     by …."
+   - "Package N was rejected."
+
+   It reads the existing package chain only. The `ready` flag and all approval rules are
+   unchanged.
+3. **After release.** A new derived field, `report_complete`, is true when the Final Report stage
+   is complete: released, and the draft still matches.
+   - The navigator then says "The Final Report workflow is complete", links to the released
+     report, and offers optional follow-on work as an "Optional next step", labelled
+     "(optional)". It never offers an earlier optional intake step.
+   - The overview card and the printed snapshot say the report is released.
+   - Required steps, including approvals still waiting on someone, still come first.
+   - The seven-stage completion count is unchanged.
+
+**Validation.**
+- `make validate-phase237`: 61 checks, adding 5 targeted ones; all pass.
+- The Phase 209, 213, 215, 228 and 232 harnesses pass.
+- Web lint, typecheck and build are clean.
+- Full `make validate` passes.
+
+The web reads each new field with a fallback, so it works before and after the API deploy.
