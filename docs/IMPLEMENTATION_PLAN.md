@@ -4879,7 +4879,10 @@ Security; CLOSED in production (2026-12-30); email recovery and activation opera
   assertions.
 - [x] Post-test checks: Phase 50 PASS; verifier 522/522; grants and schema unchanged; every test
   row accounted for; real consultants unchanged. New baseline `prod_snapshot_236_acceptance.json`.
-- Recommended, not blocking (operator DNS): publish DMARC; move DKIM to 2048-bit.
+- Post-closure scope decision (2026-12-30): the 1024-bit DKIM key is kept, because the
+  registrar's DNS cannot hold a 2048-bit record. DMARC is deferred. The proposed Phase 237
+  email-security hardening is **not** started. See the Phase 236 record and
+  [`OPERATING_MODEL.md`](OPERATING_MODEL.md) principle 7.
 
 **Still to do:**
 
@@ -4903,6 +4906,9 @@ Deferred until the internal core is proven:
 - **Database / persistence layer** (Phase 5 prerequisite before real client data).
 - **Automated client deliverables** without consultant review.
 - **Vendor-specific lock-in** — keep schemas, prompts, and interfaces portable.
+- **Email-security hardening**, such as DMARC, a 2048-bit DKIM key or a DNS provider move
+  (decided 2026-12-30, after Phase 236). Reconsider only if there are delivery problems, a
+  spoofing incident, or a material operational requirement.
 
 ## Dependencies & sequencing
 

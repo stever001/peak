@@ -91,6 +91,12 @@ integration is complete unless it demonstrably is.
 5. **Governed output.** Internal QA/governance reviews agent output before it
    reaches a client.
 6. **Learning compounds.** Every engagement feeds reusable knowledge back in.
+7. **Proportionate engineering.** Match security and infrastructure work to Peak's real scale
+   and risk. Prefer simplicity, reuse and targeted mitigation of real risks over speculative
+   enterprise-scale infrastructure. Keep the essential safeguards already in place. For example,
+   after Phase 236 the operator kept the 1024-bit DKIM key, deferred DMARC and did not start an
+   email-hardening phase; see
+   [`PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md`](PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md).
 
 ## Success measures (early)
 

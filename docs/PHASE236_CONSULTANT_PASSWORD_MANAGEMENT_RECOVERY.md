@@ -248,9 +248,9 @@ Accepted residual risks are listed below.
 
 ## Limitations
 
-- Email delivery was verified (2026-12-30) to Google Workspace mailboxes of the sending domain
-  only. Delivery to an outside domain, and the SPF, DKIM and DMARC results, were not inspected.
-  See the acceptance record.
+- Email delivery was verified (2026-12-30) to Workspace mailboxes and to an outside domain, where
+  DKIM and SPF pass. No DMARC record is published, and the DKIM key is 1024-bit. Both are kept
+  as they are by decision; see "Post-closure security scope decision".
 - MySQL concurrency was demonstrated on a disposable loopback MySQL 8.2 server
   (`make validate-phase236-mysql`), not on the production database.
 - If the commit fails after a message was sent, the emailed link is dead. That is safe; the user
@@ -391,12 +391,30 @@ upgrade. SMTP credentials were never read, printed or used outside the deployed 
 | `prod_snapshot_236_acceptance.json` (**new baseline**) | 2026-12-31T00:10:02Z | `b9baff2bab6f1148d9dfd624abb9e3189aeb542773fec9db568f51ba1bb4e4eb` | `d59a4299198123ef4acd4392b2dcb857c2c7d038daf59400060c9103ea0b5765` |
 
 **Not verified, and remaining items (none blocks closure).**
-- **DMARC is not published.** DKIM and SPF already align with the sender's domain, so a starter
-  `p=none` record would pass. DNS changes are the operator's.
-- **The DKIM key is 1024-bit**; Google recommends 2048-bit.
+- **DMARC is not published, and the DKIM key is 1024-bit** (Google recommends 2048-bit). Both
+  are accepted as they are; see "Post-closure security scope decision" below.
 - **Render and Vercel logs were not inspected** (no log access). The design keeps tokens out of
   them: links carry the token after `#`, which browsers never send, and the code never logs
   messages or credentials.
 - Concurrency was proven on disposable MySQL, not on the production database.
 - Every test sign-in, password entry and "Show original" view was done by the operator in the
   browser and reported. The database records corroborate each one.
+
+## Post-closure security scope decision (2026-12-30)
+
+The operator decided the following after closure. It is an operational decision recorded here and
+not a new phase. Nothing in code, DNS, credentials, infrastructure or account state changed.
+
+1. **Phase 236 stays closed.** Password management, recovery, activation and Google Workspace
+   email delivery are validated in production (see the acceptance record above).
+2. **The 1024-bit DKIM key is kept.** The domain registrar's DNS interface cannot hold a 2048-bit
+   DKIM record. Peak will not move DNS providers or build workarounds for this alone.
+3. **DMARC is deferred.** Peak's small-scale, consultant-facing email use does not justify the
+   work for now. Reconsider it only if there are delivery problems, a spoofing incident, or a
+   material operational requirement.
+4. **No Phase 237 email-security hardening project.** The proposed project is not started.
+5. **The Phase 236 safeguards stay in force:** password hashing, expiring single-use recovery
+   links, session revocation, account-status enforcement and the audit trail.
+6. **Proportionate engineering.** Future work prefers simplicity, reuse and targeted mitigation of
+   real risks over speculative enterprise-scale security infrastructure. This principle is
+   recorded in [`OPERATING_MODEL.md`](OPERATING_MODEL.md) (guiding principle 7).
