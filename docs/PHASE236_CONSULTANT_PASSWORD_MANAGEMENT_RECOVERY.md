@@ -183,6 +183,11 @@ Without these the feature is deployed but cannot send:
 - Invitations create the account as Pending with `delivery_failed`.
 - Public requests still get the neutral answer.
 
+**In production (since 2026-12-30)**, all six variables are set on Render. The values are not
+recorded here. Mail goes through Gmail SMTP on port 587 with STARTTLS, as
+`admin@peakinventorysolutions.com`, a Google Workspace account. `PEAK_SMTP_SECURITY` is left at its
+default of `starttls`.
+
 ## Validation
 
 - `make validate-phase236` (`tests/validate_phase236_consultant_password_recovery.py`, offline,
@@ -206,6 +211,20 @@ Without these the feature is deployed but cannot send:
   - Admin reset tool: append, not update.
   - Phase 11: table list.
   - Phases 224, 225 and 227 to 232: migration lists.
+- `make validate-phase236-mysql` (`tests/validate_phase236_mysql_recovery_concurrency.py`; opt-in
+  like Phase 214, not part of `make validate`): **1 suite, 2 scenarios, 20 assertions, 0 failures**.
+  - It runs on a disposable loopback MySQL 8.2 server: real migrations to 032, and the production
+    runtime grants.
+  - Two connections race. A third connection observes InnoDB showing transaction 2 waiting on
+    transaction 1's uncommitted unique key:
+    - (A) two redemptions of one link wait on `uq_consultant_recovery_outcomes_request`. The loser
+      gets `used_link`, and exactly one outcome, credential and revocation exist.
+    - (B) two simultaneous requests wait on `uq_consultant_recovery_requests_seq`. The loser gets
+      `conflict` before delivering, so exactly one link is pending and one message sent.
+  - It passed three consecutive runs.
+  - The InnoDB observation resolves both sides by transaction ID, and polls no faster than every
+    0.25 s. MySQL reports the waiter's own thread as the "blocking thread" for an implicit INSERT
+    lock, and refreshes `innodb_trx` only when it has gone unread for 0.1 s.
 - `make validate` (all harnesses) PASS.
 - Web: `tsc`, `eslint` and `next build` clean.
 - Local end-to-end in Chrome (API on temporary SQLite, links captured to a file, loopback only):
@@ -229,11 +248,11 @@ Accepted residual risks are listed below.
 
 ## Limitations
 
-- **Email delivery is not configured in production.** Recovery and invitation emails are
-  production-unverified until SMTP is set on Render and tested with a safe test account.
-- Invitation-only onboarding means no new consultant can be added until email works.
-- MySQL concurrency is guaranteed by unique keys but was demonstrated on SQLite with staged races,
-  not live parallel MySQL transactions (as in Phase 234).
+- Email delivery was verified (2026-12-30) to Google Workspace mailboxes of the sending domain
+  only. Delivery to an outside domain, and the SPF, DKIM and DMARC results, were not inspected.
+  See the acceptance record.
+- MySQL concurrency was demonstrated on a disposable loopback MySQL 8.2 server
+  (`make validate-phase236-mysql`), not on the production database.
 - If the commit fails after a message was sent, the emailed link is dead. That is safe; the user
   requests another.
 - In-memory limits are per process and reset on restart. The bad-link limit is process-wide, so
@@ -256,10 +275,9 @@ validation: **not performed.** No second product exercised these components.
 
 ## Production record (2026-12-29)
 
-**Status: deployed; schema, routes and session controls verified read-only. Email recovery and
-activation are NOT operational:** SMTP is unconfigured, and no message has been sent or received.
-Password change, the reset and activation flows, and the Admin actions have not been exercised in
-production. No account, token, credential or event was created; every new table is empty.
+*This section records the 2026-12-29 deployment before SMTP was configured. The 2026-12-30
+acceptance below supersedes its status.* At deployment, the schema, routes and session controls
+were verified read-only. No message was sent, and no account or record was created.
 
 **Preflight (read-only, 2026-12-29T20:38Z).**
 - The repository was clean at `d57ae59`. `/healthz` returned 200 three times. The API was still
@@ -307,11 +325,78 @@ place of the proposal and roadmap sections.
 | File | Captured | File SHA-256 | Table-data digest |
 |---|---|---|---|
 | `prod_snapshot_236_preflight.json` (head 031, 43 tables) | 2026-12-29T20:38:43Z | `3ba272bd8db3d1fa024272b5c216f3f67f9115f1b630ae2f1e4d4f537c3a541e` | `fd1b1cf8de01b8a50ee6494d618ee5235cad798fd20e7b4fcc7ee383b2d33b26` |
-| `prod_snapshot_236_postdeploy.json` (head 032, 49 tables; new baseline) | 2026-12-29T21:16:50Z | `bbf027ecb4c6b2d2a006894ad9acb9a98f8840d0c09d119191a75e738d7c007b` | `0130f946de1c66b89427f86146f46bb970a79cb469a4408748df811ebb1cafe5` |
+| `prod_snapshot_236_postdeploy.json` (head 032, 49 tables; the baseline until the 2026-12-30 acceptance) | 2026-12-29T21:16:50Z | `bbf027ecb4c6b2d2a006894ad9acb9a98f8840d0c09d119191a75e738d7c007b` | `0130f946de1c66b89427f86146f46bb970a79cb469a4408748df811ebb1cafe5` |
 
-**Remaining before closure.**
-1. Set `PEAK_WEB_BASE_URL` and `PEAK_SMTP_*` on Render, and redeploy.
-2. Test end to end in production with a safe test account: a reset link received, redeemed and
-   replayed; an invitation activated; a password change; Revoke Sessions.
-   - These steps write account records.
-3. Only then record email recovery as operational.
+## Production acceptance and closure (2026-12-30)
+
+**Status: CLOSED in production. Email recovery and activation are operational.**
+
+All six acceptance tests passed against the live system:
+- Render API `dep-dcqb8s0473hc73agu230` (`1c409ef`), with the SMTP variables set;
+- Vercel `https://peak-web-five.vercel.app`;
+- the production database at head 032.
+
+The operator set the SMTP variables on Render and redeployed. No code changed: the transport was
+already STARTTLS with certificate and hostname verification, authenticating only after the
+upgrade. SMTP credentials were never read, printed or used outside the deployed service.
+
+**Method.**
+- Isolated test consultants:
+  - `admin+peak236t1@`, `admin+peak236t2@` and `admin+peak236t3@peakinventorysolutions.com`, all
+    delivered to the Workspace mailbox;
+  - one outside-domain address under the operator's personal Gmail with a `+peak236ext` tag.
+- No real consultant's account, credentials or status was touched.
+- The operator typed all test passwords. They were never sent to or seen by the implementer.
+- Admin actions used the operator's own Admin session.
+- Every step was confirmed in the database with read-only queries. Tokens and passwords are not
+  recorded here.
+
+**Preflight (read-only, 2026-12-30T07:41Z).**
+- The repository was clean at `1c409ef`; health 200.
+- Head 032, 49 tables. Verifier 522/522 and 11/11, 0 at risk. Phase 50 PASS.
+- Tables and grants were identical to `prod_snapshot_236_postdeploy.json` (digest `0130f946…afe5`).
+- The Admin page showed no "delivery not configured" notice.
+
+| Test | Result | Production evidence |
+|---|---|---|
+| A. Email delivery | **PASS** | Received headers: Render egress → `smtp.gmail.com` **with ESMTPSA**, which means authenticated and encrypted (**TLS 1.3**, `TLS_AES_256_GCM_SHA384`). From `admin@peakinventorysolutions.com`. Delivered to the Workspace inbox. To an outside domain (Gmail): **Inbox**, `dkim=pass` (`d=peakinventorysolutions.com`, `s=google`), `spf=pass`. **No DMARC record is published**, so DMARC was not evaluated. 9 messages were sent, one per issued link (5 invitations, one of them to the outside domain, and 4 resets). All 9 arrived: each was opened in a mailbox or redeemed. Every link used `https://peak-web-five.vercel.app/{activate,reset-password}#token=…`. |
+| B. Password recovery | **PASS** | The public request returned the neutral 202. Exactly one email arrived; the unknown address got none and recorded only `recovery_request_unmatched` with no email stored. The link opened and the new password was set. The prior session was signed out. The old password was refused and the new one worked. Replaying the link showed "already used" (`used_link`). Database: one `password_reset` credential, outcome `completed/redeemed`, one `password_reset` session revocation, status still `active`. |
+| C. Invitation and activation | **PASS** | Admin invite → Pending, then the email with the activation URL. Activation succeeded and normal sign-in followed. Replaying the link showed "already used". Status history: `pending_activation`/`invited`, then `active`/`activation_completed`. A second account activated the same way. |
+| D. Password change | **PASS** | A wrong current password was refused twice (`password_change_refused`). The change succeeded: a `password_change` credential and a `password_changed` session revocation. The old password was refused and the new one worked. |
+| E. Admin actions | **PASS** | Send Password Reset was emailed. Cancel pending link gave `revoked/admin_revoked`. Resend invitation replaced the earlier link (`superseded`), and cancelling the new one revoked it. Revoke Sessions signed out the live session. Suspend revoked the pending reset (`account_ineligible`) and revoked sessions; sign-in with the correct password was refused ("incorrect email or password", which does not disclose suspension). A public reset request while suspended returned the neutral 202, recorded `recovery_request_refused/suspended` and sent nothing. While suspended, the page offers no reset action. Reinstate made the account active and the correct password worked. **The link revoked by suspension stayed revoked after reinstatement.** A fourth Admin reset within the hour was refused ("Three links were already sent in the last hour") and nothing was sent. A Consultant opening `/consultants` was redirected. |
+| F. Security boundaries | **PASS** | A reset token on the activation route, and an activation token on the reset route: both `invalid_link`. Revoked and used tokens: `revoked_link` / `used_link`. An unused link 60 minutes after issue: `expired_link`, recorded as `expired/expired`. The public answer was identical (body and 202) for an existing and an unknown email; response times were 0.24 s and 0.18 s, and the work runs after the response. No raw token (all 7 received), `token=` fragment or URL is stored in any of the seven account tables. Concurrent redemption and issuance were demonstrated on disposable MySQL, not production (see Validation). |
+
+**Post-test verification (read-only, 2026-12-31T00:10Z).**
+- Health 200 three times. Phase 50 PASS. Verifier 522/522 and 11/11, 0 at risk.
+- Grants are identical. Same 49 tables; structure, engine and collation unchanged.
+- **Every new row is accounted for:**
+  - `consultants` +4: the four test accounts;
+  - status changes 8, credentials 4, requests 9, outcomes 9, revocations 4;
+  - events 49: 48 for the test accounts, plus the 1 unmatched event with no consultant;
+  - every event actor is a test account, the Admin or none.
+- **The two real consultants are byte-identical to the baseline.** No other table changed.
+- All nine issued links are closed: 3 completed, 1 expired, 1 superseded, 3 Admin-cancelled,
+  1 account-ineligible. **No usable link remains.**
+- Test accounts remain:
+  - Test One and Test Two are active.
+  - Test Three and the outside-domain account are pending, with no link.
+  - As the acceptance instructions required, they were not deleted (no destructive cleanup), so
+    the audit trail stays complete. Suspending them later is an operator decision.
+
+**Snapshots.** These are in the operator's private snapshot directory, files 600.
+
+| File | Captured | File SHA-256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_236_acceptance_preflight.json` | 2026-12-30T07:41:20Z | `4dad178fd5a52c6ac92e27da9c0533e459a6b5da34f200fd721d0cc7b81c6a94` | `0130f946de1c66b89427f86146f46bb970a79cb469a4408748df811ebb1cafe5` |
+| `prod_snapshot_236_acceptance.json` (**new baseline**) | 2026-12-31T00:10:02Z | `b9baff2bab6f1148d9dfd624abb9e3189aeb542773fec9db568f51ba1bb4e4eb` | `d59a4299198123ef4acd4392b2dcb857c2c7d038daf59400060c9103ea0b5765` |
+
+**Not verified, and remaining items (none blocks closure).**
+- **DMARC is not published.** DKIM and SPF already align with the sender's domain, so a starter
+  `p=none` record would pass. DNS changes are the operator's.
+- **The DKIM key is 1024-bit**; Google recommends 2048-bit.
+- **Render and Vercel logs were not inspected** (no log access). The design keeps tokens out of
+  them: links carry the token after `#`, which browsers never send, and the code never logs
+  messages or credentials.
+- Concurrency was proven on disposable MySQL, not on the production database.
+- Every test sign-in, password entry and "Show original" view was done by the operator in the
+  browser and reported. The database records corroborate each one.

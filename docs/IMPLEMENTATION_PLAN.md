@@ -4847,7 +4847,7 @@ Usability; **CLOSED in production (2026-12-17)**. Baseline `cc7eb8d`; commits `b
 
 ### Phase 236: Consultant password management and recovery
 
-Security; DEPLOYED (2026-12-29); email recovery not operational, closure pending. Baseline `98e2428`. Record:
+Security; CLOSED in production (2026-12-30); email recovery and activation operational. Baseline `98e2428`. Record:
 [`PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md`](PHASE236_CONSULTANT_PASSWORD_MANAGEMENT_RECOVERY.md).
 
 - [x] My Account → Security password change: current password checked, other sessions revoked,
@@ -4868,8 +4868,18 @@ Security; DEPLOYED (2026-12-29); email recovery not operational, closure pending
   - migration 032 and verifier pin `79257c0`;
   - Render `dep-dcq25ebrjlhs73es1a40` and Vercel `79257c0`;
   - read-only post-deploy checks; new baseline snapshot.
-- [ ] SMTP configuration on Render, then a production test with a safe test account. Email
-  recovery is not operational until then, and the phase is not closed.
+- [x] Gmail SMTP configured on Render: STARTTLS on 587, sent as `admin@peakinventorysolutions.com`.
+  Production acceptance on 2026-12-30 with isolated test accounts passed all six tests:
+  - A. Delivery, inside the Workspace and to an outside domain: TLS 1.3, authenticated, DKIM and
+    SPF pass, Inbox.
+  - B. Recovery. C. Invitation and activation. D. Password change.
+  - E. Admin reset, resend, cancel, Revoke Sessions, suspend and reinstate.
+  - F. Token and status boundaries, including expiry.
+- [x] Real-MySQL race check `make validate-phase236-mysql` on disposable loopback MySQL: 20
+  assertions.
+- [x] Post-test checks: Phase 50 PASS; verifier 522/522; grants and schema unchanged; every test
+  row accounted for; real consultants unchanged. New baseline `prod_snapshot_236_acceptance.json`.
+- Recommended, not blocking (operator DNS): publish DMARC; move DKIM to 2048-bit.
 
 **Still to do:**
 
