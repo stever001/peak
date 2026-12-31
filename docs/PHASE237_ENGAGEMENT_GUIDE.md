@@ -276,3 +276,49 @@ unchanged.
 - Full `make validate` passes.
 
 The web reads each new field with a fallback, so it works before and after the API deploy.
+
+### Production verification of the corrections (2026-12-31)
+
+**Deployment.** Commit `9a66950baeec403275f593ddb83c583580eabc34`.
+- Vercel: success.
+- Render `peak-consultant-api`: manual deploy `dep-dcra6okipgvc73dqrtmg`, LIVE at
+  18:48:50 UTC.
+- No migration and no environment change.
+
+**Method.** The check was read-only. It used the ordinary Consultant account Phase236 Test One,
+signed in by the operator, on the released training engagement `eng_3558bfdee8abfcaa`. No
+engagement was created, and the released report was not changed or re-released.
+
+| Check | Result |
+|---|---|
+| API health | 200, twice |
+| Guide endpoint signed out | 401 |
+| Stray punctuation, guide and printed snapshot | None: no ".;" and no doubled full stop. Live, "No open work in interviews, reviews or recommendations." The harness covers the case with open items. |
+| Approval stage | "✓ Both approvals are recorded for package 1: the Lead approval by Phase236 Test One and the final approval by Phase236 Test One." No "can be reviewed" anywhere. |
+| Completion statement | "✓ The Final Report workflow is complete: the report is released. Everything after this is optional." |
+| Released report | "Open the released report" links to `/engagements/eng_3558bfdee8abfcaa/final-report`. That page shows Package 1 as Released, with both approvals and the release recorded. |
+| Optional follow-on | "Optional next step · Roadmap: Add a roadmap item (optional)". There is no "Recommended next step", and no earlier intake step is offered. |
+| Overview | "7 of 7 stages to the Final Report complete · Final Report released"; Next: "Add a roadmap item (optional)" |
+| Printed snapshot | "Current stage: All stages to the Final Report are complete"; "Final Report: Released; the Final Report workflow is complete"; next step marked optional |
+| Seven-stage count | 7 of 7; follow-on 0 of 3 |
+| Gates | The guide only reads. Tables were identical before and after the guide views. The harness confirms release is still refused before both approvals. |
+
+**Post-checks.**
+- Migration head is 032, with 49 tables.
+- Phase 50 gate: PASS.
+- Governed-schema verifier: 522/522 columns and 11/11 boundaries, 0 at risk.
+- The 11 runtime grants are byte-identical before and after.
+
+**Account activity since the acceptance baseline (not from this check).** At 18:17 UTC an
+Administrator started a password reset for one consultant account, and at 18:20 that account set
+a new password by redeeming the link. This added rows to the account-event, credential,
+recovery-request, recovery-outcome and session-revocation tables. It is not the training
+engagement's consultant. No engagement, report or real-client table changed.
+
+**Snapshot.**
+
+| File | Captured (UTC) | File sha256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_237_guide_fixes.json` (**new baseline**) | 2026-12-31T18:53:16Z | `c100f11494f76f23eaa53857ee0ec6e9fa05f5586757e997ccf8ab2a94c6a813` | `3981466051b42fbd93dc67e40aeba390f3ae091df61e0bf7469563c51c105a54` |
+
+All three corrections are verified in production. Phase 237 stays closed.
