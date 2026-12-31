@@ -135,11 +135,108 @@ ids.
 
 ## Deployment
 
-- The web deploys to Vercel from `main`.
-- The API change (two read-only routes and the AL55 rendering) needs a manual Render deploy,
-  because Auto-Deploy is off.
-- Until the API is deployed, the overview hides its guide card and the guide pages cannot load.
+- Implementation commit `aca4e65`.
+- Vercel production deployed it (`success`).
+- The operator deployed it manually to Render on 2026-12-31 as `dep-dcr1163tqb8s7381vhag` (LIVE).
 - No migration, grant, environment or dependency change.
 
-Production acceptance is **not** claimed. The guide has not yet been exercised against production
-data, and phases 217–234 still await first production use.
+## Production acceptance (2026-12-31): CLOSED
+
+### Preflight (read-only)
+
+- Health 200 three times. The new API routes answer 401 without a session. The Vercel guide
+  pages redirect to sign-in.
+- Phase 50 PASS. Head 032, 49 tables. Verifier 522/522 and 11/11, 0 at risk.
+- Grants are identical to `prod_snapshot_236_acceptance.json`.
+- Three account rows differed from that baseline: an Administrator's password reset for an
+  existing consultant at 05:45 UTC, which is ordinary use and unrelated to this phase. They are
+  accepted.
+
+### Training run
+
+The run used the isolated test account **Phase236 Test One**, an ordinary Consultant (not an
+Administrator), signed in by the operator, with fictional data only.
+
+1. Read the general guide and opened a stage. Opened the printable guide.
+2. Created an internal test client, "Fictional Fasteners Co (Phase 237 training)", and an
+   engagement, "Receiving accuracy practice (Phase 237)". Test One became Lead automatically. The
+   overview card read "1 of 7 … Next: Set the North Star".
+3. Followed each recommended step from the navigator:
+   - set the North Star (2 of 7);
+   - started an interview, answered two questions, then used Save & exit. Interviews showed
+     ◐ In progress with "Complete the unfinished interview with Pat Fictional";
+   - resumed and completed the interview (3 of 7);
+   - recorded two observations (4 of 7). Lead review showed ◐, 2 unreviewed;
+   - as Lead, approved one observation at medium reliability (5 of 7, 1 recommendation) and
+     declined the other;
+   - prepared release package 1 (6 of 7). Approval read "can be reviewed"; Authorization read
+     "✕ Not granted";
+   - gave the Lead approval (web reviewed). The guide then read "Lead approval: recorded; Final
+     Approver: not designated", and the next step was Designate;
+   - designated self as Final Approver (AL52) and gave the final approval (DOCX reviewed).
+     Authorization read "✓ Both approvals are recorded"; Release read "✕ Not released";
+   - released (7 of 7). Release read "✓ Package 1 is released".
+4. **Gates.** The **Release** button appeared only after both approvals. The guide never offered a
+   release earlier.
+5. **Training labels (AL55).** Checked inside the signed-in browser, with nothing saved to disk:
+   - the package web page has the banner and the footer label, and no internal IDs;
+   - the package DOCX and the draft DOCX each have the label in the document and in the footer;
+   - both DOCX file names start with `internal-test-`.
+6. **Dated progress snapshot and standard guide.** The operator saved both to PDF from production
+   with the browser's print dialog:
+   - both are US Letter (612 × 792 pt): 13 pages with the snapshot, 9 without;
+   - footers read "Page N of M";
+   - there is no navigation;
+   - the snapshot reads "Point-in-time record generated December 31, 2026 at 8:55 AM UTC" and
+     carries the training label;
+   - the text of both PDFs contains no internal IDs.
+
+### No writes from guide views
+
+A read-only snapshot was taken, then the guide, the printable guide (with and without a snapshot)
+and the overview were opened six times as Test One, then a second snapshot was taken. **No table
+changed.**
+
+### Rows created, all belonging to the training engagement
+
+The engagement is `internal_test`, with no real client data, not client-accessible and not
+capsule-authorized. Every change from the preflight is one of these:
+
+- 1 client and 1 engagement;
+- 1 interview with 3 answers;
+- 2 observations and 2 Lead reviews;
+- 1 artifact, 1 version, 1 package and 2 renditions;
+- 2 approvals, 1 designation and 1 release.
+
+No other table changed.
+
+Real-client report files are unaffected. Stored renditions are never re-rendered, and the
+harness proves byte identity for new real-client files.
+
+### Post-test checks
+
+Health 200 three times. Phase 50 PASS. Verifier 522/522 and 11/11, 0 at risk. Grants unchanged.
+
+### Snapshots
+
+These are in the operator's private snapshot directory, files 600.
+
+| File | Captured (UTC) | File sha256 | Table-data digest |
+|---|---|---|---|
+| `prod_snapshot_237_preflight.json` | 2026-12-31T08:25:48Z | `f0306d4d20801798bbfba86c7264a7e5689414e686b1b605cf9d57a9541ec262` | `7ec770cabd113ce044e16224ce0c633eb93f14cb0a5593403bc8a7964ba74320` |
+| `prod_snapshot_237_acceptance.json` (**new baseline**) | 2026-12-31T08:51:30Z | `08c5a561a7094e3909fc1ee90e234e3e4e373a0f40fe9abc30766ec7032383d0` | `085364ec54be621f19d4241229d938e8a85a6de0d940d34bb8263bd834267644` |
+
+The training client and engagement are kept as practice records. An Administrator can retire
+them (AL53).
+
+### Usability issues found (not gating; for a later change)
+
+1. The Work completion text joins sentences with a stray semicolon, for example
+   "No interview yet.;".
+2. After both approvals, Approval still reads "Package 1 can be reviewed". It should say that no
+   approval is outstanding.
+3. After release, the recommended next step falls back to "Add a key contact" under Engagement
+   setup, without "(optional)". It should say the path to the report is complete and point to
+   the optional follow-on work.
+4. The printed progress bar needs the browser's "Background graphics" option. The text
+   equivalent above it always prints.

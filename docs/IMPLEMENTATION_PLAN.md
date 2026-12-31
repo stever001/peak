@@ -4886,8 +4886,7 @@ Security; CLOSED in production (2026-12-30); email recovery and activation opera
 
 ### Phase 237: Engagement Guide
 
-Consultant usability and training. Built and validated locally; production deployment pending
-(Render manual deploy). Baseline `c0c0300`. Record:
+Consultant usability and training. CLOSED in production (2026-12-31). Baseline `c0c0300`. Record:
 [`PHASE237_ENGAGEMENT_GUIDE.md`](PHASE237_ENGAGEMENT_GUIDE.md).
 
 - [x] One content source for the guide: each stage's purpose, activities, inputs, outputs,
@@ -4905,8 +4904,18 @@ Consultant usability and training. Built and validated locally; production deplo
 - [x] AL55: internal_test report and proposal files carry "INTERNAL TEST — NOT FOR CLIENT USE".
   Real-client files are byte-identical.
 - [x] `make validate-phase237`: 56 checks. Affected harnesses pass; web lint and build are clean.
-- [ ] Render manual deploy of the API, then a read-only production check.
-- [ ] Production acceptance through a real training engagement (not claimed).
+- [x] Production deployment: Vercel `aca4e65` and Render `dep-dcr1163tqb8s7381vhag`, followed
+  by read-only checks (health, routes, Phase 50, verifier 522/522, grants unchanged).
+- [x] Production acceptance on 2026-12-31. An ordinary Consultant test account took a fictional
+  training engagement from setup to a released Final Report by following the guide:
+  - statuses updated after each save, and the six readiness answers stayed separate;
+  - release was offered only after both approvals;
+  - the AL55 labels appear in the web and DOCX files;
+  - the guide and snapshot printed to US Letter PDFs from production;
+  - viewing the guide wrote no row.
+
+  New baseline `prod_snapshot_237_acceptance.json`. Four non-gating usability issues are recorded
+  for a later change.
 
 **Still to do:**
 
